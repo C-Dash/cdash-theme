@@ -525,6 +525,19 @@ if (preg_match('/\bclass="([^"]*)"/', (string) $this->htmlElement('body'), $m)) 
               </div>
             </div>
 
+            <?php
+            // The theme setting "Footer Content" (config/theme.ini, HTML,
+            // default "Powered by Omeka S"), at the foot of the browse pane.
+            // Never rendered before 2026-11-29: 4.1.1 hardcoded the words,
+            // and 5.0 dropped them. Outside #content, so it is not swapped;
+            // a grid row of #showresult (_panes.scss). Hidden in print, which
+            // has its own footer. Empty setting, no footer.
+            $footerContent = trim((string) $this->themeSetting('footer'));
+            ?>
+            <?php if ($footerContent !== ''): ?>
+            <div id="cdash-browse-footer"><?php echo $footerContent; ?></div>
+            <?php endif; ?>
+
             <?php // The GeoSync and GeoAudit links used to be appended here by
                   // an inline script, which ran once per page load and so would
                   // be lost the first time htmx replaced this bar. They are

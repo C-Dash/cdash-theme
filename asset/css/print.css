@@ -35,6 +35,7 @@ header,
 #banner,
 .site-title,
 #user-bar,
+#cdash-browse-footer,
 #overlay-menu {
   display: none !important;
 }
