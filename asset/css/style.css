@@ -2628,6 +2628,26 @@ html, body {
   font-size: 1rem;
 }
 
+.cdash-facets-live-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--cdash-darkgray);
+}
+
+.cdash-facets-preview {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--cdash-darkgray);
+}
+
+.cdash-facet-zero label {
+  color: var(--cdash-darkgray);
+  opacity: 0.6;
+}
+
 .cdash-facets-actions {
   display: flex;
   flex-wrap: wrap;

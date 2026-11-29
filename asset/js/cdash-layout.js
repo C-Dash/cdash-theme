@@ -868,6 +868,8 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     box.replaceChildren(fragment);
     filled = true;
     if (window.htmx) htmx.process(box);
+    // For "Live facet counts", below: the drawer now shows a real search.
+    box.dispatchEvent(new CustomEvent('cdash:facetsInstalled', { bubbles: true }));
   }
 
   // The banner box (common/cdash-search-form) is outside #content and is
@@ -922,19 +924,14 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 // search page treats an absent field and an empty one alike, so empty ones
 // are dropped here, before htmx builds the URL -- for the banner search and
 // the facets form only, the two forms this theme owns. `parameters` is
-// htmx's proxy over FormData, so keys(), getAll() and delete() are FormData's.
+// htmx's proxy over FormData, so keys(), getAll() and delete() are FormData's
+// -- and URLSearchParams', which is how the live facet counts below share it.
 //
 // The "Place name or address contains..." filter is three fields, of which
 // only the text is typed; with no text, its two hidden parts go too, so an
 // empty search is the bare Item type facet: every Place, by street.
 // ---------------------------------------------------------------------------
-document.body.addEventListener('htmx:configRequest', function (evt) {
-  const form = evt.detail.elt;
-  if (evt.detail.verb !== 'get' || !form || !form.matches ||
-      !form.matches('#search-form, .cdash-facets-form')) {
-    return;
-  }
-  const params = evt.detail.parameters;
+function cdashDropEmptySearchParams(params) {
   if ((params.get('filter[0][val]') || '').trim() === '') {
     params.delete('filter[0][val]');
     params.delete('filter[0][field]');
@@ -945,4 +942,242 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
       params.delete(key);
     }
   });
+}
+
+document.body.addEventListener('htmx:configRequest', function (evt) {
+  const form = evt.detail.elt;
+  if (evt.detail.verb !== 'get' || !form || !form.matches ||
+      !form.matches('#search-form, .cdash-facets-form')) {
+    return;
+  }
+  cdashDropEmptySearchParams(evt.detail.parameters);
 });
+
+// ---------------------------------------------------------------------------
+// Live facet counts -- an experiment (2026-11-29).
+//
+// With "Update counts as I choose" ticked (the default; localStorage
+// cdash.facetsLive), each change in the Filters drawer refreshes the counts
+// in the drawer as a preview, and the status line says how many items would
+// match and how long counting took. The results and the map wait for Apply.
+// The point is to measure it on a production-sized database.
+//
+// The preview is a plain fetch of the search the form now describes, with
+// the header X-CDASH-Facets-Only, which makes search.phtml and layout.phtml
+// answer with the facets template only. Not htmx: nothing is swapped and no
+// history entry is made.
+//
+// The new counts are MERGED into the list already showing, never swapped in:
+// a combination matching nothing comes back with no facets at all, ticked
+// ones included, and swapping that in would leave nothing to untick. So:
+// values are matched by input name + value; a value the preview lacks shows
+// (0), greyed but still tickable; a value or facet the preview has and the
+// drawer lacks (unticking widens the search) is inserted in the preview's
+// order. Ticks, open <details>, focus and scroll are left alone.
+//
+// Apply is timed too, in the console, for comparison.
+// ---------------------------------------------------------------------------
+(function () {
+  const LIVE_KEY = 'cdash.facetsLive';
+  const DEBOUNCE_MS = 300;
+  let timer = null;
+  let controller = null;
+
+  function liveOn() {
+    try { return localStorage.getItem(LIVE_KEY) !== 'off'; } catch (e) { return true; }
+  }
+
+  function setLive(on) {
+    try { localStorage.setItem(LIVE_KEY, on ? 'on' : 'off'); } catch (e) { /* per-session only */ }
+  }
+
+  function drawer() {
+    return document.getElementById('cdash-facets');
+  }
+
+  function status(text) {
+    const line = drawer() && drawer().querySelector('.cdash-facets-preview');
+    if (!line) return;
+    line.textContent = text || '';
+    line.hidden = !text;
+  }
+
+  function itemsLabel(n) {
+    return n === 1 ? '1 item' : n.toLocaleString() + ' items';
+  }
+
+  // The checkbox rows of a facet, keyed by value.
+  function rowsByValue(details) {
+    const map = new Map();
+    details.querySelectorAll('.cdash-facet-values > li').forEach(function (li) {
+      const input = li.querySelector('input[type="checkbox"]');
+      if (input) map.set(input.value, li);
+    });
+    return map;
+  }
+
+  function setCount(li, count) {
+    const span = li.querySelector('.cdash-facet-count');
+    if (span) span.textContent = '(' + count + ')';
+    li.classList.toggle('cdash-facet-zero', count === 0);
+  }
+
+  function countOf(li) {
+    const span = li.querySelector('.cdash-facet-count');
+    const m = span && span.textContent.match(/\d+/);
+    return m ? parseInt(m[0], 10) : 0;
+  }
+
+  // Insert `node` into `parent` so that it follows the same order as in the
+  // preview: before the first later sibling (in the preview) already present.
+  function insertInOrder(parent, node, laterKeys, find, fallback) {
+    for (const key of laterKeys) {
+      const next = find(key);
+      if (next) { parent.insertBefore(node, next); return; }
+    }
+    parent.insertBefore(node, fallback || null);
+  }
+
+  function merge(form, preview) {
+    const current = new Map();
+    form.querySelectorAll('details[data-cdash-facet]').forEach(function (d) {
+      current.set(d.dataset.cdashFacet, d);
+    });
+    const incoming = Array.from(preview.querySelectorAll('details[data-cdash-facet]'));
+    const incomingNames = incoming.map(function (d) { return d.dataset.cdashFacet; });
+    const actions = form.querySelectorAll(':scope > .cdash-facets-actions');
+    const bottom = actions.length ? actions[actions.length - 1] : null;
+
+    incoming.forEach(function (newDetails, i) {
+      const name = newDetails.dataset.cdashFacet;
+      let details = current.get(name);
+      if (!details) {
+        // A whole facet the drawer lacks: insert it as the preview has it.
+        details = document.importNode(newDetails, true);
+        insertInOrder(form, details, incomingNames.slice(i + 1),
+          function (n) { return current.get(n); }, bottom);
+        current.set(name, details);
+        const none = form.querySelector('.cdash-facets-none');
+        if (none) none.remove();
+        return;
+      }
+      const rows = rowsByValue(details);
+      const list = details.querySelector('.cdash-facet-values');
+      const newRows = Array.from(rowsByValue(newDetails).entries());
+      const seen = new Set();
+      newRows.forEach(function (entry, j) {
+        const value = entry[0];
+        const newLi = entry[1];
+        seen.add(value);
+        const li = rows.get(value);
+        if (li) {
+          setCount(li, countOf(newLi));
+          return;
+        }
+        const added = document.importNode(newLi, true);
+        insertInOrder(list, added, newRows.slice(j + 1).map(function (e) { return e[0]; }),
+          function (v) { return rows.get(v); }, null);
+        rows.set(value, added);
+      });
+      rows.forEach(function (li, value) {
+        if (!seen.has(value)) setCount(li, 0);
+      });
+    });
+
+    // A facet the preview lacks entirely: nothing in it would match.
+    current.forEach(function (details, name) {
+      if (incomingNames.indexOf(name) === -1) {
+        rowsByValue(details).forEach(function (li) { setCount(li, 0); });
+      }
+    });
+  }
+
+  function preview(form) {
+    if (controller) controller.abort();
+    controller = new AbortController();
+    const signal = controller.signal;
+
+    const params = new URLSearchParams(new FormData(form));
+    cdashDropEmptySearchParams(params);
+    const query = params.toString();
+    const url = form.getAttribute('action') + (query ? '?' + query : '');
+
+    status('Counting…');
+    const started = performance.now();
+    fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'X-CDASH-Facets-Only': '1' },
+      signal: signal,
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        const ms = Math.round(performance.now() - started);
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const tpl = doc.querySelector('template#cdash-facets-source');
+        const panel = tpl && tpl.content.querySelector('.cdash-facets-panel');
+        if (!panel) throw new Error('no facets in the response');
+        // The drawer may have been refilled by a page meanwhile.
+        if (!form.isConnected) return;
+        merge(form, tpl.content);
+        const total = parseInt(panel.dataset.cdashTotal || '0', 10);
+        status('Would match ' + itemsLabel(total) + ' · counted in ' + ms +
+          ' ms. Apply filters to show them.');
+        console.info('CDASH facet preview: ' + ms + ' ms, ' + total + ' items, ' + url);
+      })
+      .catch(function (err) {
+        if (err.name === 'AbortError') return;
+        console.error('CDASH: the facet counts could not be updated: ' + err.message);
+        status('Counts could not be updated.');
+      });
+  }
+
+  function syncToggle() {
+    const box = drawer() && drawer().querySelector('.cdash-facets-live');
+    if (box) box.checked = liveOn();
+  }
+
+  document.addEventListener('change', function (evt) {
+    const target = evt.target;
+    const form = target.closest && target.closest('#cdash-facets .cdash-facets-form');
+    if (!form) return;
+    if (target.matches('.cdash-facets-live')) {
+      setLive(target.checked);
+      if (!target.checked) {
+        clearTimeout(timer);
+        if (controller) controller.abort();
+        status('');
+      }
+      return;
+    }
+    if (!liveOn() || !target.name) return;
+    clearTimeout(timer);
+    timer = setTimeout(function () { preview(form); }, DEBOUNCE_MS);
+  });
+
+  // A page refilled the drawer: it now shows a real search, not a preview.
+  document.addEventListener('cdash:facetsInstalled', function () {
+    clearTimeout(timer);
+    if (controller) controller.abort();
+    syncToggle();
+  });
+  syncToggle();
+
+  // Apply's time, for comparison with the preview's.
+  const applyStarted = new WeakMap();
+  document.body.addEventListener('htmx:beforeRequest', function (evt) {
+    const elt = evt.detail.elt;
+    if (elt && elt.matches && elt.matches('#search-form, .cdash-facets-form')) {
+      applyStarted.set(evt.detail.xhr, performance.now());
+    }
+  });
+  document.body.addEventListener('htmx:afterRequest', function (evt) {
+    const started = applyStarted.get(evt.detail.xhr);
+    if (started !== undefined) {
+      console.info('CDASH search (Apply): ' + Math.round(performance.now() - started) + ' ms');
+    }
+  });
+})();

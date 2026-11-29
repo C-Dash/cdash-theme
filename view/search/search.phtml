@@ -36,6 +36,16 @@ $translate = $plugins->get('translate');
 
 $variables = $this->vars()->getArrayCopy();
 
+// The live facet counts experiment (cdash-layout.js, "Live facet counts")
+// asks for counts only, with this header: just the facets template, without
+// the page header, the cards or the map island's SQL. The module has run the
+// whole search by now -- the counts need it -- so a preview times what
+// counting costs, not rendering. Its response is never swapped into a page.
+if (($_SERVER['HTTP_X_CDASH_FACETS_ONLY'] ?? '') === '1') {
+    echo '<template id="cdash-facets-source">', $partial('search/facets-list'), '</template>';
+    return;
+}
+
 $this->htmlElement('body')->appendAttribute('class', 'search-page resource browse');
 
 $total = (int) $response->getTotalResults();

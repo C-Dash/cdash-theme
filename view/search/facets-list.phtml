@@ -65,10 +65,24 @@ $isActive = function (string $name, $value) use ($activeFacets): bool {
 $placeText = (string) $this->partial('common/cdash-place-text');
 $placeholder = $translate('Place name or address contains...');
 ?>
-<div class="cdash-facets-panel" data-cdash-place-text="<?= $escapeAttr($placeText) ?>">
+<?php
+// data-cdash-total and data-cdash-facet serve the live counts experiment in
+// cdash-layout.js ("Live facet counts"), which merges a preview's counts into
+// this list by facet name and checkbox value. The checkbox ids are built from
+// the value, not its position, so a row the preview inserts cannot take an id
+// already in use.
+?>
+<div class="cdash-facets-panel" data-cdash-place-text="<?= $escapeAttr($placeText) ?>"
+     data-cdash-total="<?= (int) $response->getTotalResults() ?>">
     <h3 class="cdash-facets-heading"><?= $escape($translate('Filter the results')) ?></h3>
 
     <form class="cdash-facets-form" action="<?= $escapeAttr($searchUrl) ?>" method="get">
+        <label class="cdash-facets-live-toggle">
+            <input type="checkbox" class="cdash-facets-live">
+            <?= $escape($translate('Update counts as I choose')) ?>
+        </label>
+        <p class="cdash-facets-preview" aria-live="polite" hidden></p>
+
         <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'refine', 'page', 'limit', 'offset', 'per_page']) ?>
 
         <div class="cdash-facets-actions">
@@ -94,11 +108,11 @@ $placeholder = $translate('Place name or address contains...');
             $label = $translate($params['label'] ?? $name);
             $isOpen = !empty($activeFacets[$name]) || count($values) <= 12;
         ?>
-        <details class="cdash-facet"<?= $isOpen ? ' open' : '' ?>>
+        <details class="cdash-facet" data-cdash-facet="<?= $escapeAttr($name) ?>"<?= $isOpen ? ' open' : '' ?>>
             <summary class="cdash-facet-label"><?= $escape($label) ?></summary>
             <ul class="cdash-facet-values">
-                <?php foreach ($values as $i => $value):
-                    $id = 'cdash-facet-' . preg_replace('/[^a-z0-9]+/i', '-', $name) . '-' . $i;
+                <?php foreach ($values as $value):
+                    $id = 'cdash-facet-' . preg_replace('/[^a-z0-9]+/i', '-', $name) . '-' . substr(md5((string) $value['value']), 0, 8);
                 ?>
                 <li>
                     <input type="checkbox" id="<?= $escapeAttr($id) ?>"

@@ -212,6 +212,30 @@ advanced-search form.
   `#search-form` and `.cdash-facets-form`. With no place text it also drops
   the filter's hidden `field` and `type`, so an empty search is just every
   Place.
+- **Live facet counts — an experiment (2026-11-29), not yet judged.**
+  "Update counts as I choose" at the top of the drawer (on by default;
+  `localStorage` `cdash.facetsLive`) makes each tick refresh the drawer's
+  counts as a *preview*: "Would match N items · counted in M ms". The results
+  and the map wait for Apply. `cdash-layout.js` ("Live facet counts") fetches
+  the search the form describes, debounced 300 ms with the previous request
+  aborted, with the header `X-CDASH-Facets-Only: 1`; `search.phtml` and
+  `layout.phtml` then answer with the facets `<template>` alone (7.5 KB
+  rather than 72 KB, with no cards and no map-island SQL; the module still runs
+  the whole search). It is plain `fetch`, never htmx: no swap, no history.
+  **The counts are merged into the drawer, never swapped in**, because a
+  combination matching nothing returns *no* facets, ticked ones included,
+  leaving nothing to untick. Values are matched by input name + value. One
+  the preview lacks shows `(0)`, greyed (`.cdash-facet-zero`) but tickable.
+  One it adds is inserted in its order. That is why checkbox ids are
+  built from an md5 of the value, not its index, and why each `<details>`
+  carries `data-cdash-facet`. Apply is timed in the console too
+  (`CDASH search (Apply): N ms`). The counts are OR within a facet and AND
+  across facets: ticking Building narrows the other facets, but Place Type
+  keeps its own full counts. On dev (29 items) a preview takes 50–80 ms and
+  Apply ~150 ms, which says nothing about production. **Pending: timing on a
+  production-sized database.** Verified with headless Chrome over CDP: four
+  previews for six ticks (three rapid ones debounced into one), history
+  unchanged, Apply matched the previewed total, one `places-geojson` request.
 - **Results are CDASH cards** (`results.phtml` → `common/cdash-card`, with the
   parent Place's title as prefix, as on the browse page). The page header is
   `common/cdash-page-header`, so the breadcrumb treats `/search` as Search

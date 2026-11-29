@@ -1,4 +1,11 @@
 <?php
+// A live facet counts preview (view/search/search.phtml) wants the facets
+// template and nothing else: no shell, no menus.
+if (($_SERVER['HTTP_X_CDASH_FACETS_ONLY'] ?? '') === '1') {
+    echo $this->content;
+    return;
+}
+
 $escape = $this->plugin('escapeHtml');
 $siteTitle = $site->title();
 
