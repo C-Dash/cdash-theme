@@ -133,10 +133,33 @@ add properties, never rename or remove them.
 On this branch, search is AdvancedSearch's page (slug `search`, config
 imported from `config/advancedsearch/search-config-search.yaml`), rendered by
 the theme's own `view/search/*.phtml` (phase 2 of the geography plan,
-2026-11-16). The banner box submits `q=` to it; the Filters drawer holds its
-facets. Without the module or that route, `layout.phtml` falls back to the
-old forms (banner: Places by Place Item, sorted by street; drawer: Omeka's
-advanced-search form).
+2026-11-16). The Filters drawer holds its facets. Without the module or that
+route, the banner has no search box and the drawer falls back to Omeka's
+advanced-search form.
+
+- **The banner box** (`view/common/cdash-search-form.phtml`, which replaced
+  `common/search-form.phtml` on 2026-11-28) finds Places whose name or
+  address contains the text, sorted by street. It does not send `q=`, which
+  is full-text and whole-word. It sends a filter
+  `filter[0][field]=cdash:placeItem&filter[0][type]=in&filter[0][val]=…`
+  (a case-insensitive substring match) plus the ticked facet
+  `facet[resource_template_id][]=CDASH Place`. **A Place's title is
+  `cdash:placeItem`**, the template's title property, not `dcterms:title`,
+  which only Documents carry. The street order is the config's default sort,
+  the first `sort_list` entry. Unticking Place in the drawer widens the search
+  to Documents: their `cdash:placeItem` links to the Place, and `in` matches
+  the linked title.
+- **The drawer repeats that text** as "Place name or address contains...",
+  the same three `filter[0]` fields; it replaced "Words in the results"
+  (`refine=`). `view/common/cdash-place-text.phtml` reads the text from the
+  query for both fields. The banner is outside `#content`, so
+  `cdash-layout.js` copies the text into `#searchterm` from the facets
+  template's `data-cdash-place-text` on every swap and history restore.
+- **The chip label** "Place Item contains" is renamed by the theme's copy of
+  the module's `view/common/search-filters-links.phtml` (from 3.4.67). Re-copy
+  that file on an AdvancedSearch upgrade.
+- The box is `type="text"` because the nav styles target
+  `input[type="text"]`; `type="search"` lost them.
 
 - **The facets live in `#content` and are shown in the drawer.**
   `search.phtml` renders them into `<template id="cdash-facets-source">`;
@@ -166,8 +189,9 @@ advanced-search form).
   filters on.
 - **No empty fields in search URLs.** A `configRequest` handler in
   `cdash-layout.js` drops empty parameters from GET requests made by
-  `#search-form` and `.cdash-facets-form` — otherwise an untouched refine box
-  put `refine=` in every address.
+  `#search-form` and `.cdash-facets-form`. With no place text it also drops
+  the filter's hidden `field` and `type`, so an empty search is just every
+  Place.
 - **Results are CDASH cards** (`results.phtml` → `common/cdash-card`, with the
   parent Place's title as prefix, as on the browse page). The page header is
   `common/cdash-page-header`, so the breadcrumb treats `/search` as Search

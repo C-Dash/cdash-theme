@@ -870,10 +870,22 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     if (window.htmx) htmx.process(box);
   }
 
+  // The banner box (common/cdash-search-form) is outside #content and is
+  // rendered on a full load only, so it follows the search's "Place name or
+  // address contains..." text from here too: after a search from the drawer,
+  // and on Back/Forward. Only from a search page, as with the facets.
+  function syncBannerBox(fragment) {
+    const box = document.getElementById('searchterm');
+    const panel = fragment.querySelector('[data-cdash-place-text]');
+    if (box && panel) box.value = panel.dataset.cdashPlaceText;
+  }
+
   function fromPage() {
     const tpl = document.querySelector('#content template#cdash-facets-source');
     if (!tpl) return false;
-    install(tpl.content.cloneNode(true));
+    const fragment = tpl.content.cloneNode(true);
+    syncBannerBox(fragment);
+    install(fragment);
     return true;
   }
 
@@ -905,12 +917,16 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 // ---------------------------------------------------------------------------
 // No empty fields in search URLs.
 //
-// A GET form sends every field, filled or not, so an untouched "Words in the
-// results" box put "refine=" in the address and in every link shared from it.
-// The search page treats an absent field and an empty one alike, so empty
-// ones are dropped here, before htmx builds the URL -- for the banner search
-// and the facets form only, the two forms this theme owns. `parameters` is
+// A GET form sends every field, filled or not, so an untouched box put an
+// empty parameter in the address and in every link shared from it. The
+// search page treats an absent field and an empty one alike, so empty ones
+// are dropped here, before htmx builds the URL -- for the banner search and
+// the facets form only, the two forms this theme owns. `parameters` is
 // htmx's proxy over FormData, so keys(), getAll() and delete() are FormData's.
+//
+// The "Place name or address contains..." filter is three fields, of which
+// only the text is typed; with no text, its two hidden parts go too, so an
+// empty search is the bare Item type facet: every Place, by street.
 // ---------------------------------------------------------------------------
 document.body.addEventListener('htmx:configRequest', function (evt) {
   const form = evt.detail.elt;
@@ -919,6 +935,11 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     return;
   }
   const params = evt.detail.parameters;
+  if ((params.get('filter[0][val]') || '').trim() === '') {
+    params.delete('filter[0][val]');
+    params.delete('filter[0][field]');
+    params.delete('filter[0][type]');
+  }
   Array.from(params.keys()).forEach(function (key) {
     if (params.getAll(key).every(function (v) { return v === ''; })) {
       params.delete(key);

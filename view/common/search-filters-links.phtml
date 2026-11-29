@@ -1,0 +1,65 @@
+<?php
+/**
+ * The search filter chips. A copy of AdvancedSearch 3.4.67's
+ * view/common/search-filters-links.phtml, changed in one place: chip labels
+ * go through $cdashLabels.
+ *
+ * The module labels a filter by its property, so the banner search box's
+ * cdash:placeItem filter (common/cdash-search-form) would read "Place Item
+ * contains". It is renamed to the box's own words. Re-copy the module's file
+ * on an AdvancedSearch upgrade and put the relabel back.
+ *
+ * @var \Laminas\View\Renderer\PhpRenderer $this
+ * @var array $filters
+ * @var bool $show_field_label
+ * @var string $mode "readonly" | "link_remove" | "links"
+ */
+
+if (!count($filters)) return;
+
+$plugins = $this->getHelperPluginManager();
+$escape = $plugins->get('escapeHtml');
+$translate = $plugins->get('translate');
+$escapeAttr = $plugins->get('escapeHtmlAttr');
+
+$showFieldLabel = $show_field_label ?? true;
+$mode = $mode ?? 'link_remove';
+
+$classes = 'search-filters search-filters-' . str_replace('_', '-', $mode);
+
+$translateRemove = $translate('Remove filter "%1$s: %2$s"'); // @translate
+
+// CDASH: chip labels to rename, module label => theme label.
+$cdashLabels = [
+    $translate('Place Item contains') => $translate('Place name or address contains'),
+];
+?>
+
+<ul class="<?= $escapeAttr($classes) ?>" aria-label="<?= $escapeAttr($translate('Active search filters')) ?>">
+    <?php foreach ($filters as $filterLabel => $filterValues):
+        // Skip filter values that are empty strings (avoid phantom pills with
+        // only a remove cross, e.g. from rft or empty query parts).
+        $filterValues = array_filter($filterValues, fn ($v) => (string) $v !== '');
+        if (!$filterValues) continue;
+        $filterLabel = $cdashLabels[(string) $filterLabel] ?? $filterLabel;
+    ?>
+    <li class="filter">
+        <?php if ($showFieldLabel): ?>
+        <span class="filter-label"><?= $escape($filterLabel) ?></span>
+        <?php endif; ?>
+        <?php foreach ($filterValues as $urlQuery => $filterValue):
+            $hasUrl = is_string($urlQuery) && $urlQuery !== '' && !is_numeric($urlQuery);
+            $removeLabel = $escapeAttr(sprintf($translateRemove, $filterLabel, $filterValue));
+        ?>
+            <?php if ($mode === 'links' && $hasUrl): ?>
+            <a href="<?= $escapeAttr($urlQuery) ?>" class="filter-value filter-remove" aria-label="<?= $removeLabel ?>"><?= $escape($filterValue) ?></a>
+            <?php else: ?>
+            <span class="filter-value"><?= $escape($filterValue) ?></span>
+                <?php if ($mode === 'link_remove' && $hasUrl): ?>
+                <a href="<?= $escapeAttr($urlQuery) ?>" class="filter-remove" aria-label="<?= $removeLabel ?>"><span aria-hidden="true">🗙</span></a>
+                <?php endif; ?>
+            <?php endif; ?>
+        <?php endforeach; ?>
+    </li>
+    <?php endforeach; ?>
+</ul>

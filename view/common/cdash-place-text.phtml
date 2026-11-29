@@ -1,0 +1,23 @@
+<?php
+/**
+ * The text of the current search's "Place name or address contains..." filter,
+ * or nothing: the first filter[] of the query that is cdash:placeItem "in".
+ *
+ * One rule for the two fields that show it, the banner box
+ * (common/cdash-search-form) and the Filters drawer (search/facets-list),
+ * which echo this as a string, as with search/cdash-facet-value-label.
+ */
+$filters = $this->params()->fromQuery('filter');
+if (!is_array($filters)) {
+    return;
+}
+foreach ($filters as $filter) {
+    if (is_array($filter)
+        && ($filter['field'] ?? null) === 'cdash:placeItem'
+        && ($filter['type'] ?? 'in') === 'in'
+        && is_string($filter['val'] ?? null)
+    ) {
+        echo trim($filter['val']);
+        return;
+    }
+}

@@ -1,0 +1,44 @@
+<?php
+/**
+ * The CDASH search box in the navigation bar: Places whose name or address
+ * contains the words, sorted by street address.
+ *
+ * It submits to the AdvancedSearch page that layout.phtml resolves and passes
+ * in as $cdashSearchUrl, as two parts the Filters drawer shows and can change:
+ *
+ * - a filter, cdash:placeItem "in" (contains) the text. cdash:placeItem is a
+ *   Place's title property -- "43-45 Brattle St" -- not dcterms:title, which
+ *   only Documents carry. "in" is a case-insensitive substring match, so
+ *   "ratt" finds Brattle St, which the full-text q= cannot.
+ * - the Item type facet ticked at "CDASH Place" (the template name, which the
+ *   module filters on; the drawer labels it "Place"). A visitor can widen it
+ *   to Documents in the drawer.
+ *
+ * The street order is not sent: it is the search config's default sort, the
+ * first entry of its sort_list (config/advancedsearch/search-config-search.yaml).
+ *
+ * The box is type="text" because the nav styles (_screen, _desktop) are keyed
+ * to input[type="text"]. Its value is set here on a full load; on a swap the
+ * banner is not re-rendered, so cdash-layout.js copies the value from the
+ * search page's facets template, as it copies the facets themselves.
+ *
+ * Replaces common/search-form.phtml (2026-11-28), whose fallback for a site
+ * without AdvancedSearch was dropped; layout.phtml renders no box then.
+ *
+ * @var string $cdashSearchUrl
+ */
+$translate = $this->plugin('translate');
+$escapeAttr = $this->plugin('escapeHtmlAttr');
+$placeholder = $translate('Place name or address contains...');
+$text = (string) $this->partial('common/cdash-place-text');
+?>
+<form action="<?= $escapeAttr($cdashSearchUrl) ?>" id="search-form" method="get" role="search">
+    <input id="searchterm" type="text" name="filter[0][val]"
+        value="<?= $escapeAttr($text) ?>"
+        placeholder="<?= $escapeAttr($placeholder) ?>"
+        aria-label="<?= $escapeAttr($placeholder) ?>">
+    <input type="hidden" name="filter[0][field]" value="cdash:placeItem">
+    <input type="hidden" name="filter[0][type]" value="in">
+    <input type="hidden" name="facet[resource_template_id][]" value="CDASH Place">
+    <button class="fa fa-camera-retro" type="submit"><?= $translate('CDASHSearch') ?></button>
+</form>

@@ -4,8 +4,8 @@ $siteTitle = $site->title();
 
 // The AdvancedSearch page the banner search box and the Filters drawer use:
 // the search config with slug "search" (Admin > Search manager), which must be
-// available on this site. If the module or the route is missing, both fall
-// back to Omeka's own item search, as before.
+// available on this site. If the module or the route is missing, the banner
+// shows no search box and the drawer falls back to Omeka's own item search.
 $cdashSearchUrl = null;
 try {
     $cdashSearchUrl = $this->url('search-page-search', ['site-slug' => $site->slug()]);
@@ -366,7 +366,9 @@ if (preg_match('/\bclass="([^"]*)"/', (string) $this->htmlElement('body'), $m)) 
       </div>
       <?php echo $site->publicNav()->menu()->renderMenu(null, $navOptions); ?>
       <div id="search" class="left">
-        <?php echo $this->partial('common/search-form', ['cdashSearchUrl' => $cdashSearchUrl]); ?>
+        <?php if ($cdashSearchUrl): ?>
+        <?php echo $this->partial('common/cdash-search-form', ['cdashSearchUrl' => $cdashSearchUrl]); ?>
+        <?php endif; ?>
       </div>
     </nav>
   </div>

@@ -41,9 +41,11 @@ $activeFacets = $response->getActiveFacets();
 
 $searchUrl = $this->url('search-page-' . $searchConfig->slug(), ['site-slug' => $site->slug()]);
 
-// The search as it stands, without its facets: what "Clear filters" leads to.
+// The search as it stands, without its facets or its place text: what "Clear
+// filters" leads to. "refine" is the drawer's old words field (before
+// 2026-11-28); unset still, so an old link clears too.
 $params = $this->params()->fromQuery();
-unset($params['facet'], $params['refine'], $params['page']);
+unset($params['facet'], $params['filter'], $params['refine'], $params['page']);
 $clearUrl = $searchUrl . ($params ? '?' . http_build_query($params) : '');
 
 $hasActive = (bool) array_filter($activeFacets);
@@ -57,24 +59,30 @@ $isActive = function (string $name, $value) use ($activeFacets): bool {
     return is_array($active)
         && in_array((string) $value, array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $active), true);
 };
-$refine = trim((string) $query->getQueryRefine());
+// The "Place name or address contains..." text, the same filter the banner
+// box sends (common/cdash-search-form). data-cdash-place-text hands it to
+// cdash-layout.js, which copies it into the banner box on every swap.
+$placeText = (string) $this->partial('common/cdash-place-text');
+$placeholder = $translate('Place name or address contains...');
 ?>
-<div class="cdash-facets-panel">
+<div class="cdash-facets-panel" data-cdash-place-text="<?= $escapeAttr($placeText) ?>">
     <h3 class="cdash-facets-heading"><?= $escape($translate('Filter the results')) ?></h3>
 
     <form class="cdash-facets-form" action="<?= $escapeAttr($searchUrl) ?>" method="get">
-        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'refine', 'page', 'limit', 'offset', 'per_page']) ?>
+        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'refine', 'page', 'limit', 'offset', 'per_page']) ?>
 
         <div class="cdash-facets-actions">
             <button type="submit" class="cdash-facets-apply"><?= $escape($translate('Apply filters')) ?></button>
-            <?php if ($hasActive || $refine !== ''): ?>
+            <?php if ($hasActive || $placeText !== ''): ?>
             <a class="cdash-facets-clear" href="<?= $escapeAttr($clearUrl) ?>"><?= $escape($translate('Clear filters')) ?></a>
             <?php endif; ?>
         </div>
 
         <div class="cdash-facet">
-            <label class="cdash-facet-label" for="cdash-facets-refine"><?= $escape($translate('Words in the results')) ?></label>
-            <input type="text" id="cdash-facets-refine" name="refine" value="<?= $escapeAttr($refine) ?>">
+            <label class="cdash-facet-label" for="cdash-facets-place-text"><?= $escape($placeholder) ?></label>
+            <input type="text" id="cdash-facets-place-text" name="filter[0][val]" value="<?= $escapeAttr($placeText) ?>">
+            <input type="hidden" name="filter[0][field]" value="cdash:placeItem">
+            <input type="hidden" name="filter[0][type]" value="in">
         </div>
 
         <?php if (!$facets): ?>
