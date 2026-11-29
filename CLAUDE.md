@@ -66,9 +66,29 @@ upgrade drops `mapping_marker` and cannot be undone. **Then run
 old views, `cdash_places_view` (over `mapping_marker`) and `cdash_docs_view`
 (over it), and a view over a dropped table makes `mysqldump` abort with
 error 1356 — every later backup fails. Found on dev when the first
-post-upgrade dump came out truncated. CSV Import has its own
-2.x column mapping (`csv-import/mapping.phtml`); re-check it at the next
-coordinate import.
+post-upgrade dump came out truncated.
+
+**CDASH CSV Import needs no change for 2.x — tested 2026-11-29.** The
+coordinate columns are converted by Mapping's own hook
+(`Mapping/src/CsvMapping/CsvMapping.php`), which 2.3.0 rewrote to emit
+`o-module-mapping:feature` with `[lng, lat]`; CDASH CSV Import has no Mapping
+code. The column options and their arg names (`column-map-lat`, `-lng`,
+`-latlng`, `-bounds`) are unchanged, so saved import settings files load as
+they are. Tested by running `CSVImport\Job\Import` from the CLI in the 4.2.1
+container with `../cdash_digester/src/cdash_digester/csv_mappings/stage/stage_create_place_mappings.json`
+(test Places created, checked, then deleted):
+
+- **create** stores `POINT(lng lat)`, and the Place shows in
+  `places-geojson.php` and on its item page;
+- **update** with coordinates *replaces* the item's point: the old feature
+  is deleted and a new one created, so feature IDs change (nothing in CDASH
+  keys on them);
+- **revise** with blank coordinate cells keeps the point. **Replace**
+  without coordinate columns deletes it (not run; from the code).
+
+That settings file assigns sites `2,3`; on dev `cdash5` is site 4, and the
+Places feed only includes Places in the theme site's item pool. Check
+`o:site` in a settings file against the target instance before importing.
 
 ## What this theme is
 
