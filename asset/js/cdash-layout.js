@@ -929,13 +929,20 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 //
 // The "Place name or address contains..." filter is three fields, of which
 // only the text is typed; with no text, its two hidden parts go too, so an
-// empty search is the bare Item type facet: every Place, by street.
+// empty search is the bare Item type facet: every Place, by street. The
+// same goes for the property[0] fields the banner box sends instead when
+// AdvancedSearch is unavailable (common/cdash-search-form).
 // ---------------------------------------------------------------------------
 function cdashDropEmptySearchParams(params) {
   if ((params.get('filter[0][val]') || '').trim() === '') {
     params.delete('filter[0][val]');
     params.delete('filter[0][field]');
     params.delete('filter[0][type]');
+  }
+  if (params.has('property[0][text]') && params.get('property[0][text]').trim() === '') {
+    params.delete('property[0][text]');
+    params.delete('property[0][property]');
+    params.delete('property[0][type]');
   }
   Array.from(params.keys()).forEach(function (key) {
     if (params.getAll(key).every(function (v) { return v === ''; })) {

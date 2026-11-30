@@ -153,9 +153,15 @@ add properties, never rename or remove them.
 On this branch, search is AdvancedSearch's page (slug `search`, config
 imported from `config/advancedsearch/search-config-search.yaml`), rendered by
 the theme's own `view/search/*.phtml` (phase 2 of the geography plan,
-2026-11-16). The Filters drawer holds its facets. Without the module or that
-route, the banner has no search box and the drawer falls back to Omeka's
-advanced-search form.
+2026-11-16). The Filters drawer holds its facets. **Without the module or
+that route** (off, awaiting an upgrade, or refused by a newer Omeka), the
+banner box sends the same search to core Omeka's `/item` listing
+(`property[0]…`, `resource_template_label=CDASH Place`,
+`sort_by=cdash:streetSort`), and the drawer falls back to Omeka's
+advanced-search form. There are no facets, the map does not follow the
+search, and saved `/search` links are 404s. Verified 2026-11-30 with the
+module off on dev: the same 8 Places in the same order for "st", swapped by
+htmx without a reload.
 
 - **The banner box** (`view/common/cdash-search-form.phtml`, which replaced
   `common/search-form.phtml` on 2026-11-28) finds Places whose name or

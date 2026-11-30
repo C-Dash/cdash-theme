@@ -22,23 +22,44 @@
  * banner is not re-rendered, so cdash-layout.js copies the value from the
  * search page's facets template, as it copies the facets themselves.
  *
- * Replaces common/search-form.phtml (2026-11-28), whose fallback for a site
- * without AdvancedSearch was dropped; layout.phtml renders no box then.
+ * Without AdvancedSearch ($cdashSearchUrl null: the module is off, awaiting an
+ * upgrade, or refused by a newer Omeka), the box sends the same search to
+ * Omeka's own /item listing instead: the same property, match, template and
+ * order, which core Omeka supports. The template goes by label, because its ID
+ * differs between databases. There are no facets then, the map does not
+ * follow the search, and the box keeps its text on Back/Forward, since no
+ * facets template corrects it.
  *
- * @var string $cdashSearchUrl
+ * @var string|null $cdashSearchUrl
+ * @var string $itemUrl  the site's /item listing
  */
+$useModule = (bool) $cdashSearchUrl;
+$textName = $useModule ? 'filter[0][val]' : 'property[0][text]';
+$hidden = $useModule
+    ? [
+        'filter[0][field]' => 'cdash:placeItem',
+        'filter[0][type]' => 'in',
+        'facet[resource_template_id][]' => 'CDASH Place',
+    ]
+    : [
+        'property[0][property]' => 'cdash:placeItem',
+        'property[0][type]' => 'in',
+        'resource_template_label' => 'CDASH Place',
+        'sort_by' => 'cdash:streetSort',
+        'sort_order' => 'asc',
+    ];
 $translate = $this->plugin('translate');
 $escapeAttr = $this->plugin('escapeHtmlAttr');
 $placeholder = $translate('Place name or address contains...');
-$text = (string) $this->partial('common/cdash-place-text');
+$text = (string) $this->partial('common/cdash-place-text', ['core' => !$useModule]);
 ?>
-<form action="<?= $escapeAttr($cdashSearchUrl) ?>" id="search-form" method="get" role="search">
-    <input id="searchterm" type="text" name="filter[0][val]"
+<form action="<?= $escapeAttr($useModule ? $cdashSearchUrl : $itemUrl) ?>" id="search-form" method="get" role="search">
+    <input id="searchterm" type="text" name="<?= $escapeAttr($textName) ?>"
         value="<?= $escapeAttr($text) ?>"
         placeholder="<?= $escapeAttr($placeholder) ?>"
         aria-label="<?= $escapeAttr($placeholder) ?>">
-    <input type="hidden" name="filter[0][field]" value="cdash:placeItem">
-    <input type="hidden" name="filter[0][type]" value="in">
-    <input type="hidden" name="facet[resource_template_id][]" value="CDASH Place">
+    <?php foreach ($hidden as $name => $value): ?>
+    <input type="hidden" name="<?= $escapeAttr($name) ?>" value="<?= $escapeAttr($value) ?>">
+    <?php endforeach; ?>
     <button class="fa fa-camera-retro" type="submit"><?= $translate('CDASHSearch') ?></button>
 </form>

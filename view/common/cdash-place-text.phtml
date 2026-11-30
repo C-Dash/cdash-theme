@@ -6,18 +6,24 @@
  * One rule for the two fields that show it, the banner box
  * (common/cdash-search-form) and the Filters drawer (search/facets-list),
  * which echo this as a string, as with search/cdash-facet-value-label.
+ *
+ * @var bool|null $core  read core Omeka's property[] instead, which the banner
+ *                       box sends when AdvancedSearch is unavailable
  */
-$filters = $this->params()->fromQuery('filter');
+[$param, $fieldKey, $textKey] = empty($core)
+    ? ['filter', 'field', 'val']
+    : ['property', 'property', 'text'];
+$filters = $this->params()->fromQuery($param);
 if (!is_array($filters)) {
     return;
 }
 foreach ($filters as $filter) {
     if (is_array($filter)
-        && ($filter['field'] ?? null) === 'cdash:placeItem'
+        && ($filter[$fieldKey] ?? null) === 'cdash:placeItem'
         && ($filter['type'] ?? 'in') === 'in'
-        && is_string($filter['val'] ?? null)
+        && is_string($filter[$textKey] ?? null)
     ) {
-        echo trim($filter['val']);
+        echo trim($filter[$textKey]);
         return;
     }
 }
