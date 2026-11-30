@@ -175,9 +175,12 @@ advanced-search form.
   query for both fields. The banner is outside `#content`, so
   `cdash-layout.js` copies the text into `#searchterm` from the facets
   template's `data-cdash-place-text` on every swap and history restore.
-- **The chip label** "Place Item contains" is renamed by the theme's copy of
-  the module's `view/common/search-filters-links.phtml` (from 3.4.67). Re-copy
-  that file on an AdvancedSearch upgrade.
+- **No filter chips on the search page** (dropped 2026-11-30). They only
+  repeated the place text, and relabelling "Place Item contains" took a copy
+  of the module's `common/search-filters-links.phtml`, to re-copy on every
+  upgrade. `/item` listings keep Omeka's default chips, with or without the
+  module (its own template draws them when it is on). Nothing on the search
+  page now shows a `q=`, so Apply and "Clear filters" drop it.
 - The box is `type="text"` because the nav styles target
   `input[type="text"]`; `type="search"` lost them.
 
@@ -196,7 +199,7 @@ advanced-search form.
   `#search-facets` once at load and navigates with `window.location` — a full
   reload that rebuilds the map. So the facets are a plain GET form with an
   explicit `action` (from the drawer the current page may be an item), the
-  filter chips and "Clear filters" are plain links. There are no sort or
+  "Clear filters" is a plain link. There are no sort or
   per-page selects (removed 2026-11-21, by choice); if they return, their
   options carry `data-url`, to be followed through `htmx.ajax` with the
   controls block as `source` -- **not the select**, whose own name/value htmx
@@ -240,9 +243,9 @@ advanced-search form.
   parent Place's title as prefix, as on the browse page). The page header is
   `common/cdash-page-header`, so the breadcrumb treats `/search` as Search
   Results.
-- **Print**: no cards (as for `/item` results); the query chips, plus a
-  print-only list of the ticked facets, since the drawer does not print.
-  Pagination and chip remove buttons are hidden.
+- **Print**: no cards (as for `/item` results); a print-only list
+  of the place text and the ticked facets, since the banner and the drawer do
+  not print. Pagination is hidden.
 - **AdvancedSearch's `map_display` stays off** — it loads Mapping 1.x asset
   paths that 404 under 2.x, and would build a second map.
 

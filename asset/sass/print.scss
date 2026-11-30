@@ -330,8 +330,8 @@ body {
 }
 
 // Ways out of a listing mean nothing on paper. The AdvancedSearch page
-// (view/search/search.phtml) adds its pagination and a remove button on
-// each filter chip.
+// (view/search/search.phtml) adds its pagination, and AdvancedSearch may put
+// a remove button on an /item listing's filter chips.
 .advanced-search,
 .cdash-print-body > .pagination,
 .cdash-search-results > .pagination,

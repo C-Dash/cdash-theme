@@ -43,9 +43,10 @@ $searchUrl = $this->url('search-page-' . $searchConfig->slug(), ['site-slug' => 
 
 // The search as it stands, without its facets or its place text: what "Clear
 // filters" leads to. "refine" is the drawer's old words field (before
-// 2026-11-28); unset still, so an old link clears too.
+// 2026-11-28); unset still, so an old link clears too. So is "q": nothing on
+// the page shows it, so neither this link nor the form below may carry it on.
 $params = $this->params()->fromQuery();
-unset($params['facet'], $params['filter'], $params['refine'], $params['page']);
+unset($params['facet'], $params['filter'], $params['refine'], $params['q'], $params['page']);
 $clearUrl = $searchUrl . ($params ? '?' . http_build_query($params) : '');
 
 $hasActive = (bool) array_filter($activeFacets);
@@ -83,7 +84,7 @@ $placeholder = $translate('Place name or address contains...');
         </label>
         <p class="cdash-facets-preview" aria-live="polite" hidden></p>
 
-        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'refine', 'page', 'limit', 'offset', 'per_page']) ?>
+        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'refine', 'q', 'page', 'limit', 'offset', 'per_page']) ?>
 
         <div class="cdash-facets-actions">
             <button type="submit" class="cdash-facets-apply"><?= $escape($translate('Apply filters')) ?></button>

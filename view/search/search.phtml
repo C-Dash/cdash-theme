@@ -61,30 +61,35 @@ echo $partial('common/cdash-page-header', [
 
 <div class="cdash-search-results">
 
-    <div class="cdash-search-controls">
-        <?= $partial('search/results-header-footer', $variables + ['resultPart' => 'header']) ?>
-    </div>
-
     <?php
-    // Print-only: the ticked filters. On screen they are in the drawer, which
-    // does not print, and a printed search must say what it searched for.
-    // Marked up like the filter chips above, so print.scss styles both alike.
+    // Print-only: what was searched for. On screen the banner box and the
+    // Filters drawer show it, and neither prints. No filter chips on screen:
+    // they only repeated the place text, and relabelling them took a copy of
+    // the module's template. print.scss styles this list and the chips on
+    // /item pages alike.
     $searchFacets = $searchConfig->subSetting('facet', 'facets', []);
-    $printFacets = [];
+    $printFilters = [];
+    $placeText = (string) $partial('common/cdash-place-text');
+    if ($placeText !== '') {
+        $printFilters[] = [$translate('Place name or address contains'), [$placeText]];
+    }
     foreach ($response->getActiveFacets() as $name => $values) {
         $values = is_array($values) ? array_filter($values, 'is_scalar') : [];
         if ($values && !isset($values['from']) && !isset($values['to'])) {
-            $printFacets[$name] = $values;
+            $printFilters[] = [
+                $translate($searchFacets[$name]['label'] ?? $name),
+                array_map(fn ($value) => $partial('search/cdash-facet-value-label', ['name' => $name, 'label' => (string) $value]), $values),
+            ];
         }
     }
     ?>
-    <?php if ($printFacets): ?>
+    <?php if ($printFilters): ?>
     <ul class="search-filters cdash-print-only">
-        <?php foreach ($printFacets as $name => $values): ?>
+        <?php foreach ($printFilters as [$label, $values]): ?>
         <li class="filter">
-            <span class="filter-label"><?= $escape($translate($searchFacets[$name]['label'] ?? $name)) ?></span>
+            <span class="filter-label"><?= $escape($label) ?></span>
             <?php foreach ($values as $value): ?>
-            <span class="filter-value"><?= $escape($this->partial('search/cdash-facet-value-label', ['name' => $name, 'label' => (string) $value])) ?></span>
+            <span class="filter-value"><?= $escape($value) ?></span>
             <?php endforeach; ?>
         </li>
         <?php endforeach; ?>
