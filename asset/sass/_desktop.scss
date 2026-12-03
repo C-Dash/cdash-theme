@@ -119,6 +119,21 @@ html, body {
         /*margin-right: 60px;*/
     }
 
+    // A Document's PDF (media-embeds.phtml). A page's shape, as wide as the
+    // pane, and never taller than the screen, so the page can still scroll
+    // past it. Replaces PDF Embed's fixed 600px, which suited neither a phone
+    // nor a resized pane.
+    .cdash-pdf-frame {
+        display: block;
+        width: 100%;
+        aspect-ratio: 8.5 / 11;
+        max-height: 85vh;
+        max-height: 85dvh;
+        margin-bottom: 25px;
+        border: 1px solid var(--cdash-light);
+        background: white;
+    }
+
     // The property list on an item show page, rendered by
     // view/common/resource-values.phtml as dl > div.property > dt + dd...
     //

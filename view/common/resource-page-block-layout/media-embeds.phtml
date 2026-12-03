@@ -1,6 +1,6 @@
 <?php
 /**
- * The media embeds block: a Document's page images.
+ * The media embeds block: a Document's page images, or its PDF.
  *
  * Stock calls $media->render() with no options, and Omeka's ThumbnailRenderer
  * defaults `link` to 'original' -- so every thumbnail comes wrapped in a link
@@ -26,13 +26,41 @@
  * Any other media block enabled later -- media-list, the lightbox pair --
  * calls $media->render() the same way and will link originals again until it
  * is given the same option.
+ *
+ * PDFs are rendered here, not by $media->render(). The PDF Embed module's
+ * renderer frames the raw PDF and leaves it to the browser's own viewer, which
+ * Chrome on Android lacks: the frame stayed blank. The frame below has no
+ * src. cdash-layout.js ("PDF pages") fills it on every swap: with the raw PDF
+ * where the browser has a viewer, as before, and otherwise with the vendored
+ * PDF.js viewer (asset/vendor/pdfjs-*, see its README). No src in the markup
+ * means a phone never starts fetching the raw PDF -- a download prompt --
+ * before that choice is made. PDF.js loads the file itself, which works
+ * because originals are served from the site's own origin.
  */
 $resourceMedia = $resource->media();
+$escapeAttr = $this->plugin('escapeHtmlAttr');
+$escape = $this->plugin('escapeHtml');
+$translate = $this->plugin('translate');
+// assetUrl() ends in "?v=<theme version>", so "file" is appended with "&".
+$pdfViewer = $this->assetUrl('vendor/pdfjs-6.5.438-legacy/web/viewer.html');
 ?>
 <?php if ($resourceMedia): ?>
 <div class="media-embeds">
     <?php foreach ($resourceMedia as $media): ?>
+    <?php if ($media->hasOriginal() && $media->mediaType() === 'application/pdf'):
+        $pdfUrl = $media->originalUrl();
+    ?>
+    <div class="media-render file cdash-pdf">
+        <iframe class="cdash-pdf-frame"
+                title="<?php echo $escapeAttr($resource->displayTitle() . ' (PDF)'); ?>"
+                data-pdf="<?php echo $escapeAttr($pdfUrl); ?>"
+                data-viewer="<?php echo $escapeAttr($pdfViewer . '&file=' . rawurlencode($pdfUrl) . '#zoom=page-width'); ?>"
+                allowfullscreen></iframe>
+        <noscript><a href="<?php echo $escapeAttr($pdfUrl); ?>"><?php echo $escape($translate('Open PDF')); ?></a></noscript>
+    </div>
+    <?php else: ?>
     <?php echo $media->render(['link' => null]); ?>
+    <?php endif; ?>
     <?php endforeach; ?>
 </div>
 <?php endif; ?>

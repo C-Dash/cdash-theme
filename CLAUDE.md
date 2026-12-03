@@ -750,6 +750,25 @@ both.
    Any other media block enabled later — `media-list`, the lightbox pair —
    calls `$media->render()` the same way and will link originals again until
    given the same option.
+
+   **PDFs bypass `$media->render()`** (2026-12-03). PDF Embed (1.3.0) frames
+   the raw PDF for the browser's own viewer, which Chrome on Android lacks:
+   the frame was blank. `media-embeds.phtml` now renders a PDF as an
+   `iframe.cdash-pdf-frame` with **no `src`**, carrying `data-pdf` (the raw
+   file) and `data-viewer` (the vendored PDF.js viewer,
+   `asset/vendor/pdfjs-6.5.438-legacy/`, trimmed to 9.1 MB; see its README).
+   "PDF pages" in `cdash-layout.js` fills it on load, every swap and every
+   history restore: the viewer where `navigator.pdfViewerEnabled === false`
+   or on a phone or tablet (PDF Embed 1.3.1's test), else the raw PDF, so
+   desktop is unchanged. Upgrading PDF Embed to 1.3.1 would not have done:
+   its fallback is a link, set in `$(document).ready` from a `headScript`,
+   so once per full load (*The recurring hazard*). PDF.js needs the PDF on
+   the site's own origin, which `/files/original/` is, and `.mjs` served as
+   `text/javascript` (Debian's `mime.types` does). `/media/<id>` pages still
+   use PDF Embed's bare frame. The viewer's Download button exposes the
+   original, no more than the frame did. Verified as desktop and as an
+   emulated Android phone in headless Chrome: swap, Back/Forward and full
+   load. Production has ~146 PDFs.
 7. **The admin bar — links now follow the page, presentation does not.**
    `e2cb3e5` fixed the stale View/Edit links and that part is confirmed
    working; `a7b2064`, the URL keeping the visitor's map extent rather than the

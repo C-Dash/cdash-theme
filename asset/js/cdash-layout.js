@@ -1188,3 +1188,34 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     }
   });
 })();
+
+// ---------------------------------------------------------------------------
+// PDF pages: a Document's PDF, inline on every browser.
+//
+// media-embeds.phtml renders a PDF as an <iframe class="cdash-pdf-frame"> with
+// no src and two candidates: data-pdf, the raw file for the browser's own
+// viewer, and data-viewer, the vendored PDF.js viewer for browsers without
+// one -- Chrome on Android, whose frame was blank. The test is the one PDF
+// Embed 1.3.1 uses: the browser says it has no viewer, or it is a phone or
+// tablet (iOS reports a viewer but shows only the first page in a frame).
+//
+// Filled on load, on every swap and on every Back/Forward, since the template
+// arrives with each of them. A frame already filled -- htmx's history cache
+// keeps the attribute -- is left alone.
+// ---------------------------------------------------------------------------
+(function () {
+  const needsViewer = navigator.pdfViewerEnabled === false ||
+    /Android|iPad|iPhone|Mobi|Tablet/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  function fillPdfFrames() {
+    document.querySelectorAll('iframe.cdash-pdf-frame:not([src])').forEach(function (frame) {
+      const src = needsViewer ? frame.dataset.viewer : frame.dataset.pdf;
+      if (src) frame.src = src;
+    });
+  }
+
+  document.body.addEventListener('htmx:afterSwap', fillPdfFrames);
+  document.body.addEventListener('htmx:historyRestore', fillPdfFrames);
+  fillPdfFrames();
+})();
