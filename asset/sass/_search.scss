@@ -37,6 +37,24 @@
   opacity: 0.6;
 }
 
+// "Within: Folder <title>": the search is limited to a Folder or Place
+// (search/facets-list.phtml). A band, set apart from the facets below it,
+// because unticking it changes what every count means.
+.cdash-facets-scope {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--cdash-light);
+  border-left: 3px solid var(--cdash-browse-boundary);
+  background: var(--cdash-page);
+}
+
+.cdash-facets-scope label {
+  cursor: pointer;
+}
+
 .cdash-facets-actions {
   display: flex;
   flex-wrap: wrap;
@@ -90,6 +108,30 @@ summary.cdash-facet-label {
 .cdash-facet-count {
   color: var(--cdash-darkgray);
   font-size: 0.85em;
+}
+
+// "Filter these items", at the end of the meta line of a Folder's or a Place's
+// page header (common/cdash-page-header). Small, since the header is sticky
+// and every pixel of it is page that cannot be scrolled to; outlined in the
+// browse pane's colour, as a way into the Filters drawer, whose tab it shares.
+#content .cdash-page-header .cdash-filter-scope {
+  margin-left: 0.6em;
+  padding: 0 0.6em;
+  font: inherit;
+  font-size: 0.85em;
+  line-height: 1.6;
+  color: var(--cdash-browse-boundary);
+  background: transparent;
+  border: 1px solid var(--cdash-browse-boundary);
+  border-radius: 1em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#content .cdash-page-header .cdash-filter-scope:hover,
+#content .cdash-page-header .cdash-filter-scope:focus-visible {
+  color: var(--cdash-page);
+  background: var(--cdash-browse-boundary);
 }
 
 // ---- The results ----

@@ -377,6 +377,19 @@ document.addEventListener('alpine:init', () => {
         this.$watch('parentCollapsed', (val) => {
           if (val && !this.collapsed) this.collapse();
         });
+
+        // The Filters drawer only: "Filter these items" on a Folder or Place
+        // page opens it (cdash:openFilters), and the facets code below loads
+        // that page's counts when it opens (cdash:filtersOpened) -- by tab,
+        // drag or button alike.
+        if (this.side === 'end') {
+          window.addEventListener('cdash:openFilters', () => {
+            if (this.collapsed) this.open();
+          });
+          this.$watch('collapsed', (val) => {
+            if (!val) document.dispatchEvent(new CustomEvent('cdash:filtersOpened'));
+          });
+        }
       },
 
       storageKey() {
@@ -855,16 +868,32 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 // fetches the facets of the whole collection from its data-src, the search
 // page with no query: one request per full load, never per swap.
 //
+// A Folder or a Place page is the exception: it carries a "Filter these
+// items" button (common/cdash-page-header) whose data-cdash-scope is a search
+// limited to its contents. When the drawer next opens -- by that button, or
+// by its tab -- it fetches that search's facets (X-CDASH-Facets-Only, as the
+// live counts below do) and shows them, with a ticked "Within: ..." box. Only
+// on opening, so a visit costs nothing unless the visitor filters. A scope
+// already shown is not fetched again.
+//
 // The facets are a plain GET form and plain links (view/search/
 // facets-list.phtml); htmx.process() boosts them like the rest of the shell,
 // so applying filters swaps the browse pane and never reloads the map.
 // ---------------------------------------------------------------------------
 (function () {
   let filled = false;
+  // What the drawer shows: null for a search page's own facets (or the whole
+  // collection's), else the scope URL it was filled from. pendingScope is the
+  // current page's scope, not yet fetched; generation discards a fetch that
+  // a later fill has overtaken.
+  let shownScope = null;
+  let pendingScope = null;
+  let generation = 0;
 
   function install(fragment) {
     const box = document.getElementById('cdash-facets');
     if (!box) return;
+    generation++;
     box.replaceChildren(fragment);
     filled = true;
     if (window.htmx) htmx.process(box);
@@ -882,14 +911,67 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     if (box && panel) box.value = panel.dataset.cdashPlaceText;
   }
 
+  // Alpine's own state, not the collapsed class: this file runs before Alpine
+  // starts, when the class is not yet bound and every drawer looks open.
+  function drawerIsOpen() {
+    const drawer = document.getElementById('cdash-filters');
+    if (!drawer || !window.Alpine || !drawer._x_dataStack) return false;
+    return Alpine.$data(drawer).collapsed === false;
+  }
+
+  function loadScope() {
+    const url = pendingScope;
+    // A full load of a Folder or Place skipped the whole collection's facets;
+    // opened later on a page with no scope, the drawer needs them after all.
+    if (!url) { fetchDefault(); return; }
+    if (url === shownScope) return;
+    pendingScope = null;
+    const mine = generation;
+    fetch(url, { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        if (generation !== mine) return;   // a search arrived meanwhile; it wins
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const tpl = doc.querySelector('template#cdash-facets-source');
+        if (!tpl) return;
+        install(document.importNode(tpl.content, true));
+        shownScope = url;
+      })
+      .catch(function (err) {
+        console.error('CDASH: the filters for this page could not be loaded: ' + err.message);
+      });
+  }
+
   function fromPage() {
     const tpl = document.querySelector('#content template#cdash-facets-source');
-    if (!tpl) return false;
+    if (!tpl) {
+      const scoped = document.querySelector('#content [data-cdash-scope]');
+      pendingScope = scoped ? scoped.dataset.cdashScope : null;
+      if (!pendingScope) return false;
+      if (drawerIsOpen()) loadScope();
+      return true;
+    }
     const fragment = tpl.content.cloneNode(true);
     syncBannerBox(fragment);
     install(fragment);
+    shownScope = null;
+    pendingScope = null;
     return true;
   }
+
+  // "Filter these items": open the drawer on this page's scope. Opening fires
+  // cdash:filtersOpened, which loads it; an open drawer loads it here.
+  document.body.addEventListener('click', function (evt) {
+    const button = evt.target.closest && evt.target.closest('button[data-cdash-scope]');
+    if (!button) return;
+    pendingScope = button.dataset.cdashScope;
+    if (drawerIsOpen()) loadScope();
+    else window.dispatchEvent(new CustomEvent('cdash:openFilters'));
+  });
+  document.addEventListener('cdash:filtersOpened', loadScope);
 
   function fetchDefault() {
     const box = document.getElementById('cdash-facets');
@@ -913,6 +995,8 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 
   document.body.addEventListener('htmx:afterSwap', fromPage);
   document.body.addEventListener('htmx:historyRestore', fromPage);
+  // A full load of a Folder or Place fetches nothing yet: its own scope comes
+  // when the drawer opens.
   if (!fromPage()) fetchDefault();
 })();
 
@@ -933,12 +1017,21 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 // same goes for the property[0] fields the banner box sends instead when
 // AdvancedSearch is unavailable (common/cdash-search-form).
 // ---------------------------------------------------------------------------
+//
+// The same goes for every filter[n]: the drawer's "Within: <Place>" box is
+// filter[1]'s val, and unticked it sends nothing, leaving its hidden field and
+// type behind (search/facets-list.phtml).
 function cdashDropEmptySearchParams(params) {
-  if ((params.get('filter[0][val]') || '').trim() === '') {
-    params.delete('filter[0][val]');
-    params.delete('filter[0][field]');
-    params.delete('filter[0][type]');
-  }
+  Array.from(params.keys()).forEach(function (key) {
+    const m = /^filter\[(\d+)\]\[field\]$/.exec(key);
+    if (!m) return;
+    const prefix = 'filter[' + m[1] + ']';
+    if ((params.get(prefix + '[val]') || '').trim() === '') {
+      ['[val]', '[field]', '[type]', '[join]'].forEach(function (part) {
+        params.delete(prefix + part);
+      });
+    }
+  });
   if (params.has('property[0][text]') && params.get('property[0][text]').trim() === '') {
     params.delete('property[0][text]');
     params.delete('property[0][property]');

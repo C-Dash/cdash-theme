@@ -176,6 +176,13 @@ echo $this->partial('common/cdash-page-header', [
     'kind' => $classLabel,
     'detail' => $classLabel !== '' ? $itemMeta : '',
     'place' => $placeLink,
+    // "Filter these items" on a Place with Documents to choose among: a search
+    // for the Documents whose cdash:placeItem is this Place. The index is 1,
+    // as the drawer's "Within:" box sends it (search/facets-list.phtml); 0 is
+    // the place text.
+    'scope' => !$isDocument && ($documents ?? 0) > 1
+        ? ['filter' => [1 => ['field' => 'cdash:placeItem', 'type' => 'res', 'val' => $item->id()]]]
+        : null,
 ]);
 ?>
 <?php if ($isDocument): ?>

@@ -8,6 +8,16 @@
  *   $kind    what sort of thing it is -- "Place", "Document", "Folder" -- or ''
  *   $detail  how big it is -- "6 documents", "3 pp.", "42 items" -- or ''
  *   $place   ['url' => ..., 'title' => ...] for a Document's Place, or null
+ *   $scope   the search query that limits a search to this page's contents --
+ *            ['item_set_id' => <id>] for a Folder, a cdash:placeItem filter
+ *            for a Place -- or null. Draws "Filter these items".
+ *
+ * "Filter these items" opens the Filters drawer limited to this Folder or
+ * Place, with its counts ("Search facets in the Filters drawer" in
+ * cdash-layout.js). data-cdash-scope is the search URL those counts come
+ * from; the drawer fetches it when it opens, not on every visit. No button
+ * without AdvancedSearch's search page: the drawer then holds Omeka's
+ * advanced-search form, which has no counts to show.
  *
  * Callers pass these already translated; this only lays them out. Either half
  * of the meta line may be empty, and the line is dropped when both are.
@@ -25,6 +35,15 @@ $translate = $this->plugin('translate');
 $kind = $kind ?? '';
 $detail = $detail ?? '';
 $place = $place ?? null;
+$scopeUrl = '';
+if (!empty($scope)) {
+    try {
+        $scopeUrl = $this->url('search-page-search', ['site-slug' => $this->currentSite()->slug()])
+            . '?' . http_build_query($scope);
+    } catch (\Throwable $e) {
+        $scopeUrl = '';
+    }
+}
 ?>
 <div class="cdash-page-header">
     <?php if ($place): ?>
@@ -33,13 +52,19 @@ $place = $place ?? null;
     ?></a>
     <?php endif; ?>
     <?php echo $this->pageTitle($title, 2); ?>
-    <?php if ($kind !== '' || $detail !== ''): ?>
+    <?php if ($kind !== '' || $detail !== '' || $scopeUrl !== ''): ?>
     <p class="cdash-page-meta">
         <?php echo $escape($kind); ?>
         <?php if ($kind !== '' && $detail !== ''): ?>
         <span class="cdash-page-meta-sep" aria-hidden="true">&middot;</span>
         <?php endif; ?>
         <?php echo $escape($detail); ?>
+        <?php if ($scopeUrl !== ''): ?>
+        <button type="button" class="cdash-filter-scope"
+                data-cdash-scope="<?php echo $escape($scopeUrl); ?>"><?php
+            echo $escape($translate('Filter these items'));
+        ?></button>
+        <?php endif; ?>
     </p>
     <?php endif; ?>
 </div>

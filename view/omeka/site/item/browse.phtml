@@ -36,6 +36,9 @@ if ($itemSetShow) {
         'title' => $itemSet->displayTitle(null, $valueLang),
         'kind' => $translate('Folder'),
         'detail' => $countLabel,
+        // "Filter these items": a search limited to this folder. Not worth
+        // offering for one item.
+        'scope' => $total > 1 ? ['item_set_id' => $itemSet->id()] : null,
     ]);
 } else {
     echo $this->partial('common/cdash-page-header', [

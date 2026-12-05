@@ -36,13 +36,65 @@ $translate = $plugins->get('translate');
 
 $variables = $this->vars()->getArrayCopy();
 
+/**
+ * The search's scope, when it is limited to one Folder or one Place: what a
+ * Folder or a Place page's "Filter these items" button starts the drawer from
+ * (common/cdash-page-header). It travels in the query as an ordinary search
+ * limit, so links, Back/Forward and the map need nothing new:
+ *
+ *   Folder  item_set_id=<id>
+ *   Place   filter[n][field]=cdash:placeItem, [type]=res, [val]=<id> -- the
+ *           Place's Documents. The place text is also a cdash:placeItem
+ *           filter, but of type "in"; common/cdash-place-text skips this one.
+ *
+ * Only a single Folder or Place counts; anything else is left to the module
+ * as it is. An ID that does not read (deleted, private) gives no scope.
+ * facets-list.phtml renders it as the drawer's "Within:" checkbox.
+ */
+$cdashScope = null;
+$scopeQuery = $this->params()->fromQuery();
+$scopeSets = array_values(array_filter(array_map('intval', (array) ($scopeQuery['item_set_id'] ?? []))));
+$scopePlaces = [];
+foreach ((array) ($scopeQuery['filter'] ?? []) as $filter) {
+    if (is_array($filter)
+        && ($filter['field'] ?? null) === 'cdash:placeItem'
+        && ($filter['type'] ?? null) === 'res'
+        && is_scalar($filter['val'] ?? null)
+        && (int) $filter['val'] > 0
+    ) {
+        $scopePlaces[] = (int) $filter['val'];
+    }
+}
+try {
+    if (count($scopeSets) === 1 && !$scopePlaces) {
+        $scopeResource = $this->api()->read('item_sets', $scopeSets[0])->getContent();
+        $cdashScope = [
+            'kind' => 'folder',
+            'id' => $scopeResource->id(),
+            'label' => $translate('Folder'),
+            'title' => $scopeResource->displayTitle(),
+        ];
+    } elseif (count($scopePlaces) === 1 && !$scopeSets) {
+        $scopeResource = $this->api()->read('items', $scopePlaces[0])->getContent();
+        $cdashScope = [
+            'kind' => 'place',
+            'id' => $scopeResource->id(),
+            'label' => $translate('Place'),
+            'title' => $scopeResource->displayTitle(),
+        ];
+    }
+} catch (\Throwable $e) {
+    $cdashScope = null;
+}
+$variables['cdashScope'] = $cdashScope;
+
 // The live facet counts experiment (cdash-layout.js, "Live facet counts")
 // asks for counts only, with this header: just the facets template, without
 // the page header, the cards or the map island's SQL. The module has run the
 // whole search by now -- the counts need it -- so a preview times what
 // counting costs, not rendering. Its response is never swapped into a page.
 if (($_SERVER['HTTP_X_CDASH_FACETS_ONLY'] ?? '') === '1') {
-    echo '<template id="cdash-facets-source">', $partial('search/facets-list'), '</template>';
+    echo '<template id="cdash-facets-source">', $partial('search/facets-list', $variables), '</template>';
     return;
 }
 
@@ -53,8 +105,11 @@ $countLabel = $total
     ? sprintf($translate($total === 1 ? '%d item' : '%d items'), $total)
     : $translate('No items');
 
+// A scoped search names its Folder or Place where an item page names its kind:
+// "Folder: <title> · 6 items".
 echo $partial('common/cdash-page-header', [
     'title' => $translate('Search Results'),
+    'kind' => $cdashScope ? $cdashScope['label'] . ': ' . $cdashScope['title'] : '',
     'detail' => $countLabel,
 ]);
 ?>
@@ -69,6 +124,9 @@ echo $partial('common/cdash-page-header', [
     // /item pages alike.
     $searchFacets = $searchConfig->subSetting('facet', 'facets', []);
     $printFilters = [];
+    if ($cdashScope) {
+        $printFilters[] = [$translate('Within') . ' ' . $cdashScope['label'], [$cdashScope['title']]];
+    }
     $placeText = (string) $partial('common/cdash-place-text');
     if ($placeText !== '') {
         $printFilters[] = [$translate('Place name or address contains'), [$placeText]];
@@ -184,5 +242,5 @@ $mapSearch = [
 
 <?php // Copied into the Filters drawer by cdash-layout.js; see above. ?>
 <template id="cdash-facets-source">
-    <?= $partial('search/facets-list') ?>
+    <?= $partial('search/facets-list', $variables) ?>
 </template>

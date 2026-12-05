@@ -245,6 +245,27 @@ htmx without a reload.
   production-sized database.** Verified with headless Chrome over CDP: four
   previews for six ticks (three rapid ones debounced into one), history
   unchanged, Apply matched the previewed total, one `places-geojson` request.
+- **Filtering within a Folder or a Place** (2026-12-05). A Folder with
+  more than one item, and a Place with more than one Document, show a
+  "Filter these items" button in the page header (`$scope` of
+  `common/cdash-page-header`, from `browse.phtml` and `show.phtml`). It
+  opens the drawer on a search limited to that page's contents, with its
+  own counts and a ticked "Within Folder: …" / "Within Place: …" box;
+  unticking it widens the search to the whole collection, and "Clear filters"
+  keeps it. The limit is an ordinary search parameter, so links, history,
+  print and the map all follow: a Folder is `item_set_id=<id>`, a Place is
+  `filter[1][field]=cdash:placeItem&filter[1][type]=res&filter[1][val]=<id>`
+  (its Documents, not the Place; index 1 because 0 is the place text, which
+  is type `in`). `search.phtml` reads the scope into `$cdashScope`: the
+  header says "Folder: <title> · 6 items", and print lists it.
+  `cdash-layout.js` fetches the scope's facets (`X-CDASH-Facets-Only`)
+  **only when the drawer opens**, by the button or the tab, and never again
+  for a scope already shown. Whether the drawer is open is read from Alpine
+  (`Alpine.$data(drawer).collapsed`), not the class, which is unbound
+  before Alpine starts. That made a first version fetch twice on every full
+  load. `cdashDropEmptySearchParams` now drops every `filter[n]` whose `val`
+  is empty or missing, so an unticked Place box takes its hidden field and
+  type with it. Without AdvancedSearch there is no button.
 - **Results are CDASH cards** (`results.phtml` → `common/cdash-card`, with the
   parent Place's title as prefix, as on the browse page). The page header is
   `common/cdash-page-header`, so the breadcrumb treats `/search` as Search

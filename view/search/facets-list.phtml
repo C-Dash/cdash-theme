@@ -21,6 +21,8 @@
  * @var \AdvancedSearch\Api\Representation\SearchConfigRepresentation $searchConfig
  * @var \AdvancedSearch\Query $query
  * @var \AdvancedSearch\Response $response
+ * @var array|null $cdashScope  the Folder or Place the search is limited to,
+ *                              worked out in search.phtml
  */
 
 if (!isset($response) || !$site) {
@@ -45,8 +47,17 @@ $searchUrl = $this->url('search-page-' . $searchConfig->slug(), ['site-slug' => 
 // filters" leads to. "refine" is the drawer's old words field (before
 // 2026-11-28); unset still, so an old link clears too. So is "q": nothing on
 // the page shows it, so neither this link nor the form below may carry it on.
+//
+// The scope survives: "Clear filters" clears what was chosen within a Folder
+// or Place, and unticking "Within:" is how the search widens. A Folder's
+// item_set_id is kept as it is; a Place's filter is put back, at index 1, as
+// the checkbox below sends it.
+$cdashScope = $cdashScope ?? null;
 $params = $this->params()->fromQuery();
 unset($params['facet'], $params['filter'], $params['refine'], $params['q'], $params['page']);
+if ($cdashScope && $cdashScope['kind'] === 'place') {
+    $params['filter'] = [1 => ['field' => 'cdash:placeItem', 'type' => 'res', 'val' => $cdashScope['id']]];
+}
 $clearUrl = $searchUrl . ($params ? '?' . http_build_query($params) : '');
 
 $hasActive = (bool) array_filter($activeFacets);
@@ -84,7 +95,32 @@ $placeholder = $translate('Place name or address contains...');
         </label>
         <p class="cdash-facets-preview" aria-live="polite" hidden></p>
 
-        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'refine', 'q', 'page', 'limit', 'offset', 'per_page']) ?>
+        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'item_set_id', 'refine', 'q', 'page', 'limit', 'offset', 'per_page']) ?>
+
+        <?php
+        // "Within: Folder <title>", ticked: the search is limited to that
+        // Folder or Place, and unticking it searches the whole collection.
+        // A Place's limit is three fields; unticked, the box sends no val,
+        // and cdashDropEmptySearchParams (cdash-layout.js) drops the hidden
+        // field and type with it. item_set_id is left out of the hidden
+        // inputs above, so a Folder's is sent by this box alone.
+        ?>
+        <?php if ($cdashScope): ?>
+        <div class="cdash-facets-scope">
+            <?php if ($cdashScope['kind'] === 'folder'): ?>
+            <input type="checkbox" id="cdash-facets-scope" name="item_set_id" value="<?= (int) $cdashScope['id'] ?>" checked>
+            <?php else: ?>
+            <input type="checkbox" id="cdash-facets-scope" name="filter[1][val]" value="<?= (int) $cdashScope['id'] ?>" checked>
+            <input type="hidden" name="filter[1][field]" value="cdash:placeItem">
+            <input type="hidden" name="filter[1][type]" value="res">
+            <?php endif; ?>
+            <label for="cdash-facets-scope">
+                <?= $escape($translate('Within')) ?>
+                <?= $escape($cdashScope['label']) ?>:
+                <strong><?= $escape($cdashScope['title']) ?></strong>
+            </label>
+        </div>
+        <?php endif; ?>
 
         <div class="cdash-facets-actions">
             <button type="submit" class="cdash-facets-apply"><?= $escape($translate('Apply filters')) ?></button>
