@@ -22,7 +22,10 @@ echo '<h1>GeoAudit: Check Integrity of CDASH Schema</h1>';
 
 try {
     $db = cdash_db();
-    $audit = Cdash\Audit::run($db, new Cdash\Schema($db));
+    // Omeka's local file store: its configured base_path, else OMEKA_PATH/files.
+    $config = $cdashApp->getServiceManager()->get('Config');
+    $filesPath = $config['file_store']['local']['base_path'] ?? OMEKA_PATH . '/files';
+    $audit = Cdash\Audit::run($db, new Cdash\Schema($db), $filesPath);
 } catch (\Throwable $e) {
     error_log('geoaudit.php: ' . $e);
     echo '<p style="color:red"><b>GeoAudit failed.</b><br>' . $h($e->getMessage()) . '</p>';
@@ -31,6 +34,37 @@ try {
 
 $when = cdash_report_time($cdashApp);
 echo '<p><b>Run: ' . $h($when) . '</b></p>';
+
+$c = $audit['counts'];
+echo '<p><b>Geo Audit Summary:</b></p>';
+echo '<b>Counts: ' . $h($when) . '</b><table>';
+foreach (['Folders', 'Document Items', 'Place Items', 'Omeka Media Count'] as $label) {
+    $note = '';
+    if ($label === 'Omeka Media Count') {
+        // Every media row should have one original and one of each derivative.
+        $parts = [];
+        $matches = true;
+        foreach ($audit['files'] as $dir => $n) {
+            if ($n === null) {
+                $parts[] = $dir . ': directory missing or unreadable';
+                $matches = false;
+            } else {
+                $parts[] = $dir . ' ' . $n;
+                $matches = $matches && $n === $c[$label];
+            }
+        }
+        $note = $matches
+            ? ' (Matches count of original files and derived access copies.)'
+            : ' <span style="color:red">Media count does not match files on disk: '
+                . $h(implode(', ', $parts)) . '.</span>';
+    }
+    echo '<tr><td>' . $h($c[$label]) . '</td><td>' . $h($label) . $note . '</td></tr>';
+}
+echo '</table>';
+if ($c['Document Items'] + $c['Place Items'] !== $c['Items']) {
+    echo '<p style="color:red">Total items: ' . $h($c['Items']) . ' not equal to: '
+        . $h($c['Document Items'] + $c['Place Items']) . ' Total Places + Total Documents.</p>';
+}
 
 echo '<hr><b>Integrity Audit:</b> CDASH-specific integrity issues are listed below.<br>';
 foreach ($audit['checks'] as $check) {
@@ -49,18 +83,6 @@ foreach ($audit['checks'] as $check) {
         }
     }
     echo '</table></div>';
-}
-
-$c = $audit['counts'];
-echo '<p><b>Geo Audit Summary:</b></p>';
-echo '<b>Counts: ' . $h($when) . '</b><table>';
-foreach (['Folders', 'Document Items', 'Place Items', 'Omeka Media Count'] as $label) {
-    echo '<tr><td>' . $h($c[$label]) . '</td><td>' . $h($label) . '</td></tr>';
-}
-echo '</table>';
-if ($c['Document Items'] + $c['Place Items'] !== $c['Items']) {
-    echo '<p style="color:red">Total items: ' . $h($c['Items']) . ' not equal to: '
-        . $h($c['Document Items'] + $c['Place Items']) . ' Total Places + Total Documents.</p>';
 }
 
 echo '<p><b>Integrity Issues: ' . $h($when) . '</b><br><table>';
