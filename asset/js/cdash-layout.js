@@ -864,9 +864,11 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 //
 // A page with no template (an item, a site page) leaves the drawer alone: it
 // keeps offering the last search's facets, as the map keeps the last search's
-// markers. A full load of such a page has no last search, so the drawer
-// fetches the facets of the whole collection from its data-src, the search
-// page with no query: one request per full load, never per swap.
+// markers. A full load of such a page has no last search, so when the drawer
+// first opens it fetches the facets of the whole collection from its
+// data-src, the search page with no query (facets only). Never at load: on
+// production's data that search takes many seconds, and most visits never
+// open the drawer.
 //
 // A Folder or a Place page is the exception: it carries a "Filter these
 // items" button (common/cdash-page-header) whose data-cdash-scope is a search
@@ -973,10 +975,16 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
   });
   document.addEventListener('cdash:filtersOpened', loadScope);
 
+  // The whole collection's facets, for a drawer opened with nothing to show.
+  // X-CDASH-Facets-Only: without it this fetched the whole empty search page,
+  // cards included, which took 26 s on a production-sized database (14 s for
+  // the facets alone).
+  let fetchingDefault = false;
   function fetchDefault() {
     const box = document.getElementById('cdash-facets');
-    if (!box || filled || !box.dataset.src) return;
-    fetch(box.dataset.src, { credentials: 'same-origin' })
+    if (!box || filled || fetchingDefault || !box.dataset.src) return;
+    fetchingDefault = true;
+    fetch(box.dataset.src, { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.text();
@@ -990,14 +998,20 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
       .catch(function (err) {
         console.error('CDASH: the search filters could not be loaded: ' + err.message);
         if (!filled) box.textContent = 'The filters could not be loaded.';
+      })
+      .finally(function () {
+        fetchingDefault = false;
       });
   }
 
   document.body.addEventListener('htmx:afterSwap', fromPage);
   document.body.addEventListener('htmx:historyRestore', fromPage);
-  // A full load of a Folder or Place fetches nothing yet: its own scope comes
-  // when the drawer opens.
-  if (!fromPage()) fetchDefault();
+  // A full load fetches nothing yet. A search page fills the drawer from its
+  // own template; on any other page, the whole collection's facets (or a
+  // Folder's or Place's scope) come when the drawer first opens, through
+  // loadScope(). The drawer always starts closed, and every way of opening it
+  // fires cdash:filtersOpened.
+  fromPage();
 })();
 
 // ---------------------------------------------------------------------------
@@ -1056,8 +1070,8 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 // ---------------------------------------------------------------------------
 // Live facet counts -- an experiment (2026-11-29).
 //
-// With "Update counts as I choose" ticked (the default; localStorage
-// cdash.facetsLive), each change in the Filters drawer refreshes the counts
+// With "Update counts as I choose" ticked (off by default since 2026-12-13;
+// localStorage cdash.facetsLive), each change in the Filters drawer refreshes the counts
 // in the drawer as a preview, and the status line says how many items would
 // match and how long counting took. The results and the map wait for Apply.
 // The point is to measure it on a production-sized database.
@@ -1083,8 +1097,11 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
   let timer = null;
   let controller = null;
 
+  // Off unless the visitor ticks it (2026-12-13): on a production-sized
+  // database each preview took seconds -- 14 s for the whole collection's
+  // facets on stage -- so on by default it ran a heavy search per tick.
   function liveOn() {
-    try { return localStorage.getItem(LIVE_KEY) !== 'off'; } catch (e) { return true; }
+    try { return localStorage.getItem(LIVE_KEY) === 'on'; } catch (e) { return false; }
   }
 
   function setLive(on) {

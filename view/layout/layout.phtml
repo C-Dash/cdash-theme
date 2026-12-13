@@ -565,7 +565,7 @@ if (preg_match('/\bclass="([^"]*)"/', (string) $this->htmlElement('body'), $m)) 
                * leaves the last search's facets in place -- the drawer, like
                * the map, keeps showing the last search. On a full load of a
                * page that is not a search, it fetches the facets of the whole
-               * collection from data-src instead.
+               * collection from data-src instead, when the drawer first opens.
                */
               ?>
               <div id="cdash-facets" class="cdash-facets"

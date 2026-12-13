@@ -197,9 +197,13 @@ htmx without a reload.
   outside htmx's history cache (`#showresult`), so only a copy taken from the
   restored page can keep it right on Back/Forward. A page without the template
   leaves the drawer alone — it keeps the last search's facets, as the map will
-  keep the last search's markers. A full load of a non-search page fetches the
-  whole collection's facets from the drawer's `data-src` (one request per full
-  load, never per swap).
+  keep the last search's markers. On a non-search page, the whole
+  collection's facets are fetched from the drawer's `data-src`, facets only,
+  **when the drawer first opens**, never at load and never per swap
+  (2026-12-13). Until then, every full load fetched the whole empty search
+  page *without* `X-CDASH-Facets-Only`, in the background. On stage
+  (production-sized) that is 26 s of database work per visit, opened drawer or
+  not; the facets alone take 14 s.
 - **Nothing depends on the module's `search.js`**, and no template registers
   it or `search.css` (a swap never brings `<head>`). `search.js` binds to
   `#search-facets` once at load and navigates with `window.location` — a full
@@ -222,8 +226,9 @@ htmx without a reload.
   the filter's hidden `field` and `type`, so an empty search is just every
   Place.
 - **Live facet counts — an experiment (2026-11-29), not yet judged.**
-  "Update counts as I choose" at the top of the drawer (on by default;
-  `localStorage` `cdash.facetsLive`) makes each tick refresh the drawer's
+  "Update counts as I choose" at the top of the drawer (**off by default
+  since 2026-12-13**, after stage timed the whole collection's facets at 14 s;
+  `localStorage` `cdash.facetsLive` = `on` turns it on) makes each tick refresh the drawer's
   counts as a *preview*: "Would match N items · counted in M ms". The results
   and the map wait for Apply. `cdash-layout.js` ("Live facet counts") fetches
   the search the form describes, debounced 300 ms with the previous request
