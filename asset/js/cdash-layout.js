@@ -929,7 +929,7 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     if (url === shownScope) return;
     pendingScope = null;
     const mine = generation;
-    fetch(url, { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
+    fetch(cdashFacetsOnlyUrl(url), { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.text();
@@ -984,7 +984,7 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     const box = document.getElementById('cdash-facets');
     if (!box || filled || fetchingDefault || !box.dataset.src) return;
     fetchingDefault = true;
-    fetch(box.dataset.src, { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
+    fetch(cdashFacetsOnlyUrl(box.dataset.src), { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.text();
@@ -1056,6 +1056,21 @@ function cdashDropEmptySearchParams(params) {
       params.delete(key);
     }
   });
+}
+
+// The URL for a facets-only request (X-CDASH-Facets-Only): the same search,
+// sorted by "relevance desc". The facets ignore the order, but the module
+// still runs the sorted results query and the theme throws its rows away.
+// Its default order, cdash:streetSort, joins `value` and sorts every match:
+// 5 s for the whole collection on stage. With no search words, relevance is
+// ORDER BY id: no join. AdvancedSearch accepts only a sort from the config's
+// sort_list, which has it. facets-list.phtml leaves this sort out of the
+// drawer's hidden inputs and its "Clear filters" link, so Apply never
+// carries it into a real search.
+function cdashFacetsOnlyUrl(url) {
+  const u = new URL(url, window.location.href);
+  u.searchParams.set('sort', 'relevance desc');
+  return u.pathname + u.search;
 }
 
 document.body.addEventListener('htmx:configRequest', function (evt) {
@@ -1221,7 +1236,7 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
 
     status('Counting…');
     const started = performance.now();
-    fetch(url, {
+    fetch(cdashFacetsOnlyUrl(url), {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'X-CDASH-Facets-Only': '1' },

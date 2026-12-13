@@ -204,6 +204,19 @@ htmx without a reload.
   page *without* `X-CDASH-Facets-Only`, in the background. On stage
   (production-sized) that is 26 s of database work per visit, opened drawer or
   not; the facets alone take 14 s.
+- **Facets-only requests sort by `relevance desc`** (`cdashFacetsOnlyUrl()`
+  in `cdash-layout.js`, 2026-12-13): the drawer's default, a scope, a live
+  preview. The module runs the sorted results query even when the theme
+  answers with the facets alone. The default `cdash:streetSort` joins `value`
+  and sorts every match: 5 s of the whole collection's 14 s on stage. With
+  no search words, relevance is `ORDER BY id`, with no join. The counts are
+  identical. `facets-list.phtml` leaves `sort` out of the drawer's hidden
+  inputs and "Clear filters" on such a request, or Apply would carry it into
+  the visitor's search. Measured on stage with `performance_schema`
+  (`events_statements_summary_by_digest`): the missing-index theory was
+  wrong. Common's composite indexes were all there; the cost is the street
+  sort and the facet queries, each of which AdvancedSearch builds with every
+  matching item ID written into an `IN (…)` list.
 - **Nothing depends on the module's `search.js`**, and no template registers
   it or `search.css` (a swap never brings `<head>`). `search.js` binds to
   `#search-facets` once at load and navigates with `window.location` — a full

@@ -55,6 +55,15 @@ $searchUrl = $this->url('search-page-' . $searchConfig->slug(), ['site-slug' => 
 $cdashScope = $cdashScope ?? null;
 $params = $this->params()->fromQuery();
 unset($params['facet'], $params['filter'], $params['refine'], $params['q'], $params['page']);
+// A facets-only request (X-CDASH-Facets-Only) carries sort=relevance desc,
+// set by cdashFacetsOnlyUrl() in cdash-layout.js only to skip the costly
+// street sort. Not the visitor's choice: keep it out of the form and the link.
+$facetsOnly = ($_SERVER['HTTP_X_CDASH_FACETS_ONLY'] ?? '') === '1';
+$hiddenSkip = ['facet', 'filter', 'item_set_id', 'refine', 'q', 'page', 'limit', 'offset', 'per_page'];
+if ($facetsOnly) {
+    unset($params['sort']);
+    $hiddenSkip[] = 'sort';
+}
 if ($cdashScope && $cdashScope['kind'] === 'place') {
     $params['filter'] = [1 => ['field' => 'cdash:placeItem', 'type' => 'res', 'val' => $cdashScope['id']]];
 }
@@ -95,7 +104,7 @@ $placeholder = $translate('Place name or address contains...');
         </label>
         <p class="cdash-facets-preview" aria-live="polite" hidden></p>
 
-        <?= $this->hiddenInputsFromFilteredQuery(null, ['facet', 'filter', 'item_set_id', 'refine', 'q', 'page', 'limit', 'offset', 'per_page']) ?>
+        <?= $this->hiddenInputsFromFilteredQuery(null, $hiddenSkip) ?>
 
         <?php
         // "Within: Folder <title>", ticked: the search is limited to that
