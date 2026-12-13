@@ -979,12 +979,25 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
   // X-CDASH-Facets-Only: without it this fetched the whole empty search page,
   // cards included, which took 26 s on a production-sized database (14 s for
   // the facets alone).
+  //
+  // For anonymous visitors the layout adds data-cache-src, the saved copy of
+  // those facets (asset/php/facets-cache.php, Cdash\FacetsCache), tried
+  // first: it answers at once while fresh. A 404 (no fresh copy) or any
+  // failure falls back to the search page, which counts them (about 9 s on
+  // stage) and saves them for the next visitor.
   let fetchingDefault = false;
   function fetchDefault() {
     const box = document.getElementById('cdash-facets');
     if (!box || filled || fetchingDefault || !box.dataset.src) return;
     fetchingDefault = true;
-    fetch(cdashFacetsOnlyUrl(box.dataset.src), { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } })
+    const counted = function () {
+      return fetch(cdashFacetsOnlyUrl(box.dataset.src), { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } });
+    };
+    const first = box.dataset.cacheSrc
+      ? fetch(box.dataset.cacheSrc, { credentials: 'same-origin' })
+          .then(function (response) { return response.ok ? response : counted(); }, counted)
+      : counted();
+    first
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.text();

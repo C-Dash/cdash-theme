@@ -217,6 +217,27 @@ htmx without a reload.
   wrong. Common's composite indexes were all there; the cost is the street
   sort and the facet queries, each of which AdvancedSearch builds with every
   matching item ID written into an `IN (…)` list.
+- **The whole collection's facets are cached** (2026-12-13; about 9 s to count
+  on stage even with the cheap sort). `search.phtml` saves the facets
+  template it renders for a facets-only request that is a browse (nothing
+  narrows the search) from an **anonymous** visitor. The copy goes through
+  `Cdash\FacetsCache` (`asset/php/lib/Cdash/FacetsCache.php`) into
+  `sys_get_temp_dir()`, never the theme folder, which dev mounts
+  read-only. `asset/php/facets-cache.php?site=<slug>` serves it, or answers
+  404 when there is no fresh copy. The layout gives anonymous visitors that
+  URL as the drawer's `data-cache-src`; `fetchDefault()` tries it first and
+  falls back to `/search`, whose answer saves the next copy. A copy is stale
+  when any of these holds:
+  - it is over an hour old (`TTL`), which catches GeoSync, since it does not
+    touch `modified`;
+  - the item count, the latest item `modified` or the site's item-pool size
+    has changed;
+  - a template in `view/search/` is newer than it.
+
+  Logged-in users never read or write a copy: they may see private items.
+  Verified on dev: a hit takes 18 ms with no search, and each of the three
+  invalidations answers 404 until the next count. The copy lives in the
+  container's `/tmp`, so a restart just starts cold.
 - **Nothing depends on the module's `search.js`**, and no template registers
   it or `search.css` (a swap never brings `<head>`). `search.js` binds to
   `#search-facets` once at load and navigates with `window.location` — a full

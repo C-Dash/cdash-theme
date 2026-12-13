@@ -20,6 +20,15 @@ try {
 } catch (\Throwable $e) {
     $cdashSearchUrl = null;
 }
+// The saved copy of the whole collection's facets (asset/php/facets-cache.php),
+// which the drawer tries before asking the search page. Anonymous visitors
+// only: the copy holds public counts, and anyone logged in may see more.
+$cdashFacetsCacheUrl = null;
+if ($cdashSearchUrl && !$this->identity()) {
+    $cdashFacetsCacheUrl = $this->assetUrl('php/facets-cache.php');
+    $cdashFacetsCacheUrl .= (strpos($cdashFacetsCacheUrl, '?') === false ? '?' : '&')
+        . 'site=' . rawurlencode($site->slug());
+}
 $this->htmlElement('html')->setAttribute('lang', $this->lang());
 $this->headMeta()->setCharset('utf-8');
 $this->headMeta()->appendName('viewport', 'width=device-width, initial-scale=1');
@@ -569,7 +578,8 @@ if (preg_match('/\bclass="([^"]*)"/', (string) $this->htmlElement('body'), $m)) 
                */
               ?>
               <div id="cdash-facets" class="cdash-facets"
-                   data-src="<?php echo $escape($cdashSearchUrl); ?>">
+                   data-src="<?php echo $escape($cdashSearchUrl); ?>"
+                   <?php if ($cdashFacetsCacheUrl): ?>data-cache-src="<?php echo $escape($cdashFacetsCacheUrl); ?>"<?php endif; ?>>
                 <p class="cdash-facets-loading"><?php echo $escape($this->translate('Loading filters…')); ?></p>
               </div>
               <?php else: ?>
