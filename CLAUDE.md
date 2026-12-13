@@ -238,12 +238,23 @@ htmx without a reload.
   Verified on dev: a hit takes 18 ms with no search, and each of the three
   invalidations answers 404 until the next count. The copy lives in the
   container's `/tmp`, so a restart just starts cold.
+- **"Clear filters" resets the drawer, not the results** (2026-12-13, by
+  choice). Following the link ran the search with nothing chosen: 26 s on
+  stage for the whole collection (every Place still took 22 s). Now
+  `cdash-layout.js` ("Clear filters") loads the facets of the link's own URL
+  into the drawer, through `facetsResponse()`. For the whole collection that
+  is the saved copy, so it is instant while fresh. A Folder's or Place's
+  scope stays ticked. The results, the map and the banner box stay as they
+  are until Apply, as with ticks, and the drawer's status line says so. The
+  link keeps its `href` with `hx-boost="false"`, so htmx ignores it, and
+  without JavaScript it is still the search.
 - **Nothing depends on the module's `search.js`**, and no template registers
   it or `search.css` (a swap never brings `<head>`). `search.js` binds to
   `#search-facets` once at load and navigates with `window.location` — a full
   reload that rebuilds the map. So the facets are a plain GET form with an
-  explicit `action` (from the drawer the current page may be an item), the
-  "Clear filters" is a plain link. There are no sort or
+  explicit `action` (from the drawer the current page may be an item), and
+  "Clear filters" is a link, which JavaScript turns into a drawer reset (see
+  below). There are no sort or
   per-page selects (removed 2026-11-21, by choice); if they return, their
   options carry `data-url`, to be followed through `htmx.ajax` with the
   controls block as `source` -- **not the select**, whose own name/value htmx

@@ -985,19 +985,28 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
   // first: it answers at once while fresh. A 404 (no fresh copy) or any
   // failure falls back to the search page, which counts them (about 9 s on
   // stage) and saves them for the next visitor.
+  //
+  // facetsResponse() is that order for any search URL: the saved copy only
+  // when the URL is the whole collection (no parameters but a sort), else
+  // counted at once. "Clear filters", below, uses it too.
+  function facetsResponse(url) {
+    const box = document.getElementById('cdash-facets');
+    const counted = function () {
+      return fetch(cdashFacetsOnlyUrl(url), { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } });
+    };
+    const params = new URL(url, window.location.href).searchParams;
+    params.delete('sort');
+    if (!box || !box.dataset.cacheSrc || params.toString() !== '') return counted();
+    return fetch(box.dataset.cacheSrc, { credentials: 'same-origin' })
+      .then(function (response) { return response.ok ? response : counted(); }, counted);
+  }
+
   let fetchingDefault = false;
   function fetchDefault() {
     const box = document.getElementById('cdash-facets');
     if (!box || filled || fetchingDefault || !box.dataset.src) return;
     fetchingDefault = true;
-    const counted = function () {
-      return fetch(cdashFacetsOnlyUrl(box.dataset.src), { credentials: 'same-origin', headers: { 'X-CDASH-Facets-Only': '1' } });
-    };
-    const first = box.dataset.cacheSrc
-      ? fetch(box.dataset.cacheSrc, { credentials: 'same-origin' })
-          .then(function (response) { return response.ok ? response : counted(); }, counted)
-      : counted();
-    first
+    facetsResponse(box.dataset.src)
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.text();
@@ -1016,6 +1025,46 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
         fetchingDefault = false;
       });
   }
+
+  // "Clear filters" resets the drawer, not the results (2026-12-13): it
+  // loads the facets of the link's own URL -- the search with nothing
+  // chosen, keeping a Folder's or Place's scope -- and leaves the results
+  // and the map alone until Apply, as ticking does. The whole collection's
+  // come from the saved copy, at once while it is fresh. Following the link
+  // ran that search instead: 26 s on stage for the whole collection, and
+  // every visitor who cleared waited for it. The link has hx-boost="false",
+  // so htmx never sees the click.
+  function previewLine(text) {
+    const line = document.querySelector('#cdash-facets .cdash-facets-preview');
+    if (!line) return;
+    line.textContent = text || '';
+    line.hidden = !text;
+  }
+
+  document.body.addEventListener('click', function (evt) {
+    const link = evt.target.closest && evt.target.closest('#cdash-facets a.cdash-facets-clear');
+    if (!link) return;
+    evt.preventDefault();
+    const mine = generation;
+    previewLine('Clearing…');
+    facetsResponse(link.getAttribute('href'))
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        if (generation !== mine) return;   // a search arrived meanwhile; it wins
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const tpl = doc.querySelector('template#cdash-facets-source');
+        if (!tpl) throw new Error('no facets in the response');
+        install(document.importNode(tpl.content, true));
+        previewLine('Filters cleared. Apply filters to show the results.');
+      })
+      .catch(function (err) {
+        console.error('CDASH: the filters could not be cleared: ' + err.message);
+        if (generation === mine) previewLine('The filters could not be cleared.');
+      });
+  });
 
   document.body.addEventListener('htmx:afterSwap', fromPage);
   document.body.addEventListener('htmx:historyRestore', fromPage);

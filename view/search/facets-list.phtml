@@ -134,7 +134,15 @@ $placeholder = $translate('Place name or address contains...');
         <div class="cdash-facets-actions">
             <button type="submit" class="cdash-facets-apply"><?= $escape($translate('Apply filters')) ?></button>
             <?php if ($hasActive || $placeText !== ''): ?>
-            <a class="cdash-facets-clear" href="<?= $escapeAttr($clearUrl) ?>"><?= $escape($translate('Clear filters')) ?></a>
+            <?php
+            // Resets the drawer, not the results: cdash-layout.js ("Clear
+            // filters") loads this URL's facets into the drawer, from the
+            // saved copy when it is the whole collection, and the results
+            // wait for Apply, as ticks do. Running the search instead took
+            // 26 s on stage. hx-boost="false" keeps htmx off it; without
+            // JavaScript it is still a plain link to that search.
+            ?>
+            <a class="cdash-facets-clear" href="<?= $escapeAttr($clearUrl) ?>" hx-boost="false"><?= $escape($translate('Clear filters')) ?></a>
             <?php endif; ?>
         </div>
 
