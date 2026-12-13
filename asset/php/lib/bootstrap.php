@@ -51,8 +51,17 @@ function cdash_report_time($app = null): string
     return (new \DateTime('now', $tz))->format('l, F j, Y H:i:s T');
 }
 
-/** The database Omeka uses, as a Cdash\Db. */
+/**
+ * The database Omeka uses, as a Cdash\Db: read from Omeka's own
+ * config/database.ini, the file Omeka itself connects with. This used to read
+ * /var/www/html/persist/config/database.ini, which is the same file on the dev
+ * instances but was a stale copy on stage, pointing at a database without
+ * mapping_feature. The path is absolute for the reason _require-admin.php
+ * gives: __DIR__ resolves into persist/, not under Omeka.
+ */
 function cdash_db(): \Cdash\Db
 {
-    return \Cdash\MysqliDb::fromIni('/var/www/html/persist/config/database.ini');
+    return \Cdash\MysqliDb::fromIni(
+        (defined('CDASH_OMEKA_PATH') ? CDASH_OMEKA_PATH : '/var/www/html/omeka-s') . '/config/database.ini'
+    );
 }
