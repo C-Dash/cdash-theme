@@ -53,10 +53,12 @@ function cdash_report_time($app = null): string
 
 /**
  * The database Omeka uses, as a Cdash\Db: read from Omeka's own
- * config/database.ini, the file Omeka itself connects with. This used to read
- * /var/www/html/persist/config/database.ini, which is the same file on the dev
- * instances but was a stale copy on stage, pointing at a database without
- * mapping_feature. The path is absolute for the reason _require-admin.php
+ * config/database.ini, the file Omeka itself connects with. Every Omeka
+ * install has that file. It used to read
+ * /var/www/html/persist/config/database.ini, which only CDASH's own Docker
+ * images have: there omeka-s/config is a symlink to persist/config (so on
+ * the Azure app the file lives on the persistent share), and the two paths
+ * name the same file. The path is absolute for the reason _require-admin.php
  * gives: __DIR__ resolves into persist/, not under Omeka.
  */
 function cdash_db(): \Cdash\Db
