@@ -19,8 +19,9 @@ namespace Cdash;
  *
  * Copies are synced by difference: a Document value is removed only when its
  * Place has no identical value, and added only when the Document lacks it.
- * Identical means the same type, value, language, URI and linked resource,
- * and a copy keeps the Place value's type and visibility. So an unchanged
+ * Identical means exactly the same type, value, language, URI and linked
+ * resource, and a copy keeps the Place value's type and visibility. The
+ * comparison goes through temporary tables (see syncInherited()). So an unchanged
  * collection reports no changes, and value IDs do not churn on every run.
  *
  * A derived value that comes out NULL -- a Place with no streetName, a
@@ -52,6 +53,10 @@ class Sync
     public static function run(Db $db, Schema $s, ?array $placeIds = null): array
     {
         WorkingTables::build($db, $s, $placeIds);
+        // Each Document's Places, once (tmp_docs has a row per dcterms:type).
+        $db->execute('DROP TEMPORARY TABLE IF EXISTS tmp_docmap');
+        $db->execute('CREATE TEMPORARY TABLE tmp_docmap (INDEX (doc_id), INDEX (place_id))
+            SELECT DISTINCT doc_id, place_id FROM tmp_docs');
         $summary = [
             'places' => (int) $db->scalar('SELECT COUNT(*) FROM tmp_places'),
             'documents' => (int) $db->scalar('SELECT COUNT(*) FROM tmp_docs'),
@@ -63,9 +68,9 @@ class Sync
                 $changes[$label] = $db->execute($sql);
             }
             foreach (self::DOCUMENT_INHERITS as $term => $name) {
-                $p = $s->property($term);
-                $changes["$name values removed from Documents"] = $db->execute(self::removeStale($p));
-                $changes["$name values copied to Documents"] = $db->execute(self::addMissing($p));
+                [$removed, $added] = self::syncInherited($db, $s->property($term));
+                $changes["$name values removed from Documents"] = $removed;
+                $changes["$name values copied to Documents"] = $added;
             }
             return $changes;
         });
@@ -117,35 +122,74 @@ class Sync
         ];
     }
 
-    // A value "matches" another when every part Omeka stores of it is equal;
-    // <=> is MySQL's NULL-safe equality, since lang and uri are usually NULL.
-    private const MATCH = 'AND %1$s.type <=> %2$s.type AND %1$s.value <=> %2$s.value
-        AND %1$s.lang <=> %2$s.lang AND %1$s.uri <=> %2$s.uri
-        AND %1$s.value_resource_id <=> %2$s.value_resource_id';
-
     /**
-     * Document values of property $p that its Place does not have. A Document
-     * with no Place keeps none, as before. LEFT JOIN rather than NOT EXISTS:
-     * MySQL refuses a subquery on the table a DELETE is deleting from.
+     * A value's identity as a 16-byte hash: every part Omeka stores of it
+     * except where it is (type, value, language, URI, linked resource).
+     * Exact, byte for byte: a copy must be the Place's value as it is, so
+     * one differing only in case or trailing spaces is replaced. Each part is
+     * marked present ("=") or NULL ("~"), so NULL and '' never match.
      */
-    private static function removeStale(int $p): string
+    private static function hash(string $t): string
     {
-        return "DELETE dv FROM value dv
-            JOIN tmp_docs ON tmp_docs.doc_id = dv.resource_id
-            LEFT JOIN value pv ON pv.resource_id = tmp_docs.place_id AND pv.property_id = dv.property_id "
-            . sprintf(self::MATCH, 'pv', 'dv') . "
-            WHERE dv.property_id = $p AND pv.id IS NULL";
+        $parts = [];
+        foreach (['type', 'value', 'lang', 'uri', 'value_resource_id'] as $col) {
+            $parts[] = "IFNULL(CONCAT('=', $t.$col), '~')";
+        }
+        return 'UNHEX(MD5(CONCAT_WS(0x1f, ' . implode(', ', $parts) . ')))';
     }
 
-    /** Place values of property $p that its Document lacks. */
-    private static function addMissing(int $p): string
+    /**
+     * Sync one inherited property: remove each Document value of property $p
+     * that none of its Places has, then copy over each Place value the
+     * Document lacks. Returns [removed, added].
+     *
+     * Never joins `value` to itself. That version (a DELETE ... LEFT JOIN
+     * value pv, comparing every column with <=>) ran for hours on a
+     * production-sized database while the old delete-all/insert-all script
+     * took 37 s: on ~13M rows MySQL looked the Place's values up by property,
+     * so each Document value scanned every value of that property. Instead the
+     * Places' and Documents' values of $p are copied once into small temporary
+     * tables, keyed by item and hash(), and compared there through indexes.
+     *
+     * A Document linked to two Places keeps a value either of them has. A
+     * Document with no Place keeps none. MySQL cannot open a temporary table
+     * twice in one statement, so each appears at most once per statement.
+     */
+    private static function syncInherited(Db $db, int $p): array
     {
-        return "INSERT INTO value (resource_id, property_id, value_resource_id, type, lang, value, uri, is_public)
-            SELECT DISTINCT docs.doc_id, pv.property_id, pv.value_resource_id, pv.type, pv.lang, pv.value, pv.uri, pv.is_public
-            FROM (SELECT DISTINCT doc_id, place_id FROM tmp_docs WHERE place_id IS NOT NULL) docs
-            JOIN value pv ON pv.resource_id = docs.place_id AND pv.property_id = $p
-            LEFT JOIN value dv ON dv.resource_id = docs.doc_id AND dv.property_id = $p "
-            . sprintf(self::MATCH, 'dv', 'pv') . "
-            WHERE dv.id IS NULL";
+        foreach (['tmp_pv', 'tmp_dv', 'tmp_stale'] as $t) {
+            $db->execute("DROP TEMPORARY TABLE IF EXISTS $t");
+        }
+        // Indexes are declared in CREATE, not added by ALTER TABLE, which
+        // would commit the transaction this runs in.
+        $db->execute("CREATE TEMPORARY TABLE tmp_pv (INDEX (place_id, h))
+            SELECT pv.id AS value_id, pv.resource_id AS place_id, " . self::hash('pv') . " AS h
+            FROM (SELECT DISTINCT place_id FROM tmp_docmap WHERE place_id IS NOT NULL) places
+            JOIN value pv ON pv.resource_id = places.place_id AND pv.property_id = $p");
+        $db->execute("CREATE TEMPORARY TABLE tmp_dv (INDEX (doc_id, h))
+            SELECT dv.id AS value_id, dv.resource_id AS doc_id, " . self::hash('dv') . " AS h
+            FROM (SELECT DISTINCT doc_id FROM tmp_docmap) docs
+            JOIN value dv ON dv.resource_id = docs.doc_id AND dv.property_id = $p");
+        $db->execute("CREATE TEMPORARY TABLE tmp_stale (PRIMARY KEY (value_id))
+            SELECT dv.value_id FROM tmp_dv dv
+            WHERE NOT EXISTS (
+                SELECT 1 FROM tmp_docmap m JOIN tmp_pv pv ON pv.place_id = m.place_id AND pv.h = dv.h
+                WHERE m.doc_id = dv.doc_id)");
+        $removed = $db->execute('DELETE v FROM value v JOIN tmp_stale s ON s.value_id = v.id');
+
+        // tmp_dv still lists the removed values; harmless, since a removed
+        // value matched none of its Places' values, so none of them is
+        // mistaken for one the Document already has.
+        $added = $db->execute("INSERT INTO value (resource_id, property_id, value_resource_id, type, lang, value, uri, is_public)
+            SELECT DISTINCT m.doc_id, v.property_id, v.value_resource_id, v.type, v.lang, v.value, v.uri, v.is_public
+            FROM tmp_docmap m
+            JOIN tmp_pv pv ON pv.place_id = m.place_id
+            JOIN value v ON v.id = pv.value_id
+            WHERE NOT EXISTS (SELECT 1 FROM tmp_dv dv WHERE dv.doc_id = m.doc_id AND dv.h = pv.h)");
+
+        foreach (['tmp_pv', 'tmp_dv', 'tmp_stale'] as $t) {
+            $db->execute("DROP TEMPORARY TABLE IF EXISTS $t");
+        }
+        return [$removed, $added];
     }
 }
