@@ -228,8 +228,11 @@ htmx without a reload.
   URL as the drawer's `data-cache-src`; `fetchDefault()` tries it first and
   falls back to `/search`, whose answer saves the next copy. A copy is stale
   when any of these holds:
-  - it is over an hour old (`TTL`), which catches GeoSync, since it does not
-    touch `modified`;
+  - it is over a day old (`TTL`). That is a safety net for value changes
+    that touch no `modified`: SQL run by hand, or GeoSync on another
+    instance (each has its own `/tmp`). GeoSync itself does not touch
+    `modified` either, so `geosync-run.php` clears the copy when it changes
+    anything and counts it again at once (below);
   - the item count, the latest item `modified` or the site's item-pool size
     has changed;
   - a template in `view/search/` is newer than it.
@@ -949,12 +952,52 @@ What changed in behaviour, deliberately:
   the source value's type, language and visibility; the old script wrote
   `literal`, `lang NULL`, public, which is why its first run rewrote the
   copies of two Places whose values have `lang ''`.
+  **The comparison never joins `value` to itself** (2026-12-14). The first
+  version did (`DELETE dv … LEFT JOIN value pv … <=>` on every column) and
+  ran for hours on stage, where the old delete-all script took 37 s on
+  production: one statement alone passed 18 minutes. `Sync::syncInherited()`
+  copies each property's Place and Document values into small temporary
+  tables keyed by item and an MD5 of the value's parts, and compares those.
+  Identical now means byte-identical: the old `<=>` used the column's
+  `utf8mb4_unicode_ci` collation, so a copy differing only in case was kept;
+  now it is replaced. Checked on copies of the dev database against the
+  previous version, with stale copies planted: identical results apart from
+  that case-only copy, then 0 changes on a second run.
 - **A NULL derivation is not written** (a Place with no streetName, an
   orphan Document): the old script blanked the title.
-- **GeoSync queues Omeka's full-text re-index** (`Omeka\Job\IndexFulltextSearch`,
-  via `$cdashApp` from `_require-admin.php`) when anything changed. Direct SQL
-  never reached keyword search: titles geosync had rewritten were still
-  indexed under their old text.
+- **GeoSync can re-index keyword search** (`Omeka\Job\IndexFulltextSearch`),
+  but only when `geosync-run.php` is run by hand with `--reindex`
+  (2026-12-14, by choice, for now; the page's button never passes it).
+  Direct SQL never reaches keyword search, so titles geosync rewrites stay
+  indexed under their old text until a re-index, from Admin > Settings
+  ("Index full-text search") or that flag. The page says so after a run
+  that changed anything.
+- **GeoSync runs in the background** (2026-12-13). On stage (production-sized
+  data) a run took minutes, and Azure's front end drops a request after
+  about 230 s. The page ended in a 504 while PHP carried on unseen, and the
+  re-index, queued after the sync, never was. Now `geosync.php` is a status
+  page with a "Run GeoSync now" button: a POST, accepted only with a
+  same-host `Origin`/`Referer`. The button launches `geosync-run.php`
+  detached, as Omeka's `PhpCli` strategy launches jobs, with the same PHP
+  (`cli.phpcli_path`, else the one found). The runner does the sync; then,
+  if anything changed, it clears the saved facets (`FacetsCache::clear()`)
+  of every site using this theme folder and re-counts them by requesting
+  the facets-only search as an anonymous visitor from `--base-url`
+  (default `http://localhost`, Apache inside the container). If that
+  request fails the copy just stays cleared and the next visitor's drawer
+  counts it. With `--reindex` it then runs
+  the re-index as a real Omeka job record (`Synchronous` strategy, so it
+  shows in Admin > Jobs). It reports through `Cdash\BackgroundRun`: a JSON
+  state file and an `flock` in `sys_get_temp_dir()`, so two runs never
+  overlap. The page refreshes every 5 s while a run is active.
+  - It is not an Omeka job itself: `perform-job.php` loads only Omeka's and
+    modules' classes, and this code is in the theme. The CDASH module would
+    make it one.
+  - Opening the page no longer starts a sync, so a refresh cannot start a
+    second run.
+  - `geosync-run.php` answers 404 over the web and runs by hand from the
+    container's shell:
+    `php geosync-run.php --omeka=/var/www/html/omeka-s [--reindex]`.
 - **GeoAudit** resolves the folder template by label (was `8`), links to
   admin pages relatively (was `http://host/s/cdash/…`, a dead slug), escapes
   titles, and its "more than one Place" check counts distinct Places, not

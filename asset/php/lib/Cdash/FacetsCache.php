@@ -12,8 +12,11 @@ namespace Cdash;
  * request, and asset/php/facets-cache.php serves it back while it is fresh.
  *
  * A copy is fresh while all of these hold:
- * - it is under TTL seconds old. The expiry is what catches GeoSync, which
- *   rewrites values by SQL without touching resource.modified;
+ * - it is under TTL seconds old. A safety net for value changes that touch
+ *   no item's `modified`: SQL run by hand, or a GeoSync run on another
+ *   instance (each has its own temporary folder). GeoSync clears this
+ *   instance's copies itself when it changes anything (geosync-run.php);
+
  * - the fingerprint matches: the number of items, the latest item
  *   modification, and the size of the site's item pool. So an import, an
  *   edit, a deletion or an item-pool change shows at once;
@@ -30,7 +33,7 @@ namespace Cdash;
 class FacetsCache
 {
     /** Seconds a copy stays fresh at most. */
-    const TTL = 3600;
+    const TTL = 86400;
 
     /** @var Db */
     private $db;
@@ -90,6 +93,15 @@ class FacetsCache
         }
         if (!rename($tmp, $file)) {
             @unlink($tmp);
+        }
+    }
+
+    /** Delete a site's copy, if any; the next count saves a fresh one. */
+    public function clear(string $siteSlug): void
+    {
+        $file = $this->path($siteSlug);
+        if (is_file($file)) {
+            @unlink($file);
         }
     }
 

@@ -31,9 +31,10 @@ spl_autoload_register(function (string $class): void {
  * Now, for the top of a report, in Omeka's own time zone (Admin > Settings >
  * Time zone). The container's PHP runs in UTC, which read five hours off in
  * Cambridge. $app is the Omeka application _require-admin.php boots; without
- * one (a CLI test) it falls back to UTC, and says so.
+ * one (a CLI test) it falls back to UTC, and says so. $time, a Unix
+ * timestamp, formats that moment instead of now.
  */
-function cdash_report_time($app = null): string
+function cdash_report_time($app = null, ?int $time = null): string
 {
     $zone = 'UTC';
     if ($app) {
@@ -48,7 +49,8 @@ function cdash_report_time($app = null): string
     } catch (\Throwable $e) {
         $tz = new \DateTimeZone('UTC');
     }
-    return (new \DateTime('now', $tz))->format('l, F j, Y H:i:s T');
+    $when = $time === null ? new \DateTime('now', $tz) : (new \DateTime('@' . $time))->setTimezone($tz);
+    return $when->format('l, F j, Y H:i:s T');
 }
 
 /**
