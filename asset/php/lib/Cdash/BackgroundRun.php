@@ -28,6 +28,12 @@ namespace Cdash;
  * restart, which only forgets the last report. The lock is an flock() the
  * process holds while it runs, so two runs can never overlap, whatever the
  * state file says.
+ *
+ * The lock is also what says a run is active (isActive()). The state file
+ * cannot: a process that dies mid-run leaves "running" behind. Its pid was
+ * checked once, but pids are reused, and after a container restart they
+ * start over, so an unrelated process could make a dead run look alive.
+ * The kernel releases an flock() when its holder exits, however it exits.
  */
 class BackgroundRun
 {
@@ -72,8 +78,10 @@ class BackgroundRun
     }
 
     /**
-     * Whether a run is in progress: its process is alive, or the page started
-     * one less than START_GRACE seconds ago and it has not reported yet.
+     * Whether a run is in progress: a process holds the lock, or the page
+     * started one less than START_GRACE seconds ago and it has not reported
+     * yet. A "starting" run is judged by the clock alone, so the page never
+     * tests the lock just as the new process tries to take it.
      */
     public function isActive(?array $state = null): bool
     {
@@ -87,7 +95,7 @@ class BackgroundRun
             case 'running':
             case 'facets':
             case 'reindexing':
-                return self::processAlive((int) ($state['pid'] ?? 0));
+                return $this->lockHeld();
             default:
                 return false;
         }
@@ -95,26 +103,46 @@ class BackgroundRun
 
     /**
      * Take the run lock, for the process doing the work. False when another
-     * run holds it. Held until the process exits.
+     * run holds it. Held until the process exits. Tries for about a second,
+     * so a page testing the lock at that instant (lockHeld()) cannot make a
+     * new run give up.
      */
     public function lock(): bool
     {
         $handle = fopen($this->base . '.lock', 'c');
-        if (!$handle || !flock($handle, LOCK_EX | LOCK_NB)) {
+        if (!$handle) {
             return false;
         }
-        $this->lock = $handle;
-        return true;
+        for ($try = 0; $try < 5; $try++) {
+            if (flock($handle, LOCK_EX | LOCK_NB)) {
+                $this->lock = $handle;
+                return true;
+            }
+            usleep(200000);
+        }
+        fclose($handle);
+        return false;
     }
 
-    private static function processAlive(int $pid): bool
+    /**
+     * Whether another process holds the lock: try to take it without waiting,
+     * and let it go at once if that works. No lock file means no run since
+     * the container started.
+     */
+    private function lockHeld(): bool
     {
-        if ($pid <= 0) {
+        if ($this->lock) {
+            return true;   // this process is the run
+        }
+        $file = $this->base . '.lock';
+        if (!is_file($file) || !($handle = @fopen($file, 'r'))) {
             return false;
         }
-        if (function_exists('posix_kill')) {
-            return posix_kill($pid, 0);
+        $free = flock($handle, LOCK_SH | LOCK_NB);
+        if ($free) {
+            flock($handle, LOCK_UN);
         }
-        return file_exists('/proc/' . $pid);
+        fclose($handle);
+        return !$free;
     }
 }

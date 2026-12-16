@@ -989,7 +989,10 @@ What changed in behaviour, deliberately:
   the re-index as a real Omeka job record (`Synchronous` strategy, so it
   shows in Admin > Jobs). It reports through `Cdash\BackgroundRun`: a JSON
   state file and an `flock` in `sys_get_temp_dir()`, so two runs never
-  overlap. The page refreshes every 5 s while a run is active.
+  overlap. The lock is also what says a run is active, not the pid in the
+  state file: pids are reused, and start over after a container restart, so
+  a dead run could look alive (2026-12-16). The page refreshes every 5 s
+  while a run is active.
   - It is not an Omeka job itself: `perform-job.php` loads only Omeka's and
     modules' classes, and this code is in the theme. The CDASH module would
     make it one.
