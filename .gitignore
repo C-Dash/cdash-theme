@@ -11,3 +11,6 @@
 # Working notes and design prompts: local only, never published with the
 # theme. See CLAUDE.md, "Still open" #10.
 /notes/
+
+# Packaged copies of the theme, built for deploying by hand.
+*.zip
