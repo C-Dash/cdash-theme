@@ -1546,6 +1546,11 @@ html, body {
 .cdash-app-shell {
   display: grid;
   grid-template-rows: var(--cdash-banner-h, 15%) var(--cdash-nav-h) 1fr;
+  /* One column, never wider than the shell. Left implicit it is auto, which
+     grows to the widest child's min-content: on a 360px phone the nav row
+     made it 385px, and the overflow:hidden below cut the browse pane's right
+     edge off, Filters tab included. */
+  grid-template-columns: minmax(0, 1fr);
   /* 100vh on iOS Safari and Chrome Android measures the viewport as though
      the collapsing URL bar were hidden, so a 100vh shell is taller than what
      is actually on screen and the bottom of the browse pane sits underneath
