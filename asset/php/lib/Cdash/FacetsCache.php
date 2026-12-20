@@ -12,28 +12,43 @@ namespace Cdash;
  * request, and asset/php/facets-cache.php serves it back while it is fresh.
  *
  * A copy is fresh while all of these hold:
- * - it is under TTL seconds old. A safety net for value changes that touch
- *   no item's `modified`: SQL run by hand, or a GeoSync run on another
- *   instance (each has its own temporary folder). GeoSync clears this
- *   instance's copies itself when it changes anything (geosync-run.php);
-
+ * - it is under TTL seconds old (a week). A safety net for value changes
+ *   that touch no item's `modified`, such as SQL run by hand. GeoSync clears
+ *   the copies itself when it changes anything (geosync-run.php);
  * - the fingerprint matches: the number of items, the latest item
  *   modification, and the size of the site's item pool. So an import, an
  *   edit, a deletion or an item-pool change shows at once;
  * - no template under view/search/ is newer than it, so a theme update
  *   never serves the old markup.
  *
- * Only public counts are ever saved: search.phtml writes for anonymous
- * visitors only, and the layout offers the cached URL to them only.
+ * Everyone reads the copy and anyone's count is saved, logged in or not
+ * (2026-12-20, by decision: nothing in CDASH is private, so a logged-in
+ * user's counts are a visitor's). Should private items or values ever be
+ * wanted, this must change: a logged-in count would show visitors their
+ * totals.
  *
- * The file lives in the system temporary folder, not the theme folder,
- * which the dev instances mount read-only. Its name includes the theme's
- * real path, so two theme folders never share a copy.
+ * Kept in Omeka's files/cdash-cache/ (dir()), which in CDASH's containers is
+ * on the persist volume (omeka-s/files links to persist/files), so a restart
+ * keeps it. Not the theme folder, which the dev instances mount read-only.
+ * files/ is served on the web, so the folder gets an .htaccess refusing all
+ * access; the copy is read only through asset/php/facets-cache.php. A file's
+ * name includes the theme's real path, so two theme folders never share a
+ * copy.
  */
 class FacetsCache
 {
     /** Seconds a copy stays fresh at most. */
-    const TTL = 86400;
+    const TTL = 604800;
+
+    const HTACCESS = "# Written by the CDASH theme (Cdash\\FacetsCache): no web access.\n"
+        . "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n"
+        . "<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n";
+
+    /** Where copies are kept: files/cdash-cache under the given Omeka folder. */
+    public static function dir(string $omekaPath): string
+    {
+        return rtrim($omekaPath, '/') . '/files/cdash-cache';
+    }
 
     /** @var Db */
     private $db;
@@ -43,7 +58,7 @@ class FacetsCache
     private $viewDir;
 
     /**
-     * @param string $dir     where copies are kept (sys_get_temp_dir())
+     * @param string $dir     where copies are kept (self::dir())
      * @param string $viewDir the theme's view/ folder
      */
     public function __construct(Db $db, string $dir, string $viewDir)
@@ -82,7 +97,7 @@ class FacetsCache
     public function write(string $siteSlug, string $html): void
     {
         $fingerprint = $this->fingerprint($siteSlug);
-        if ($fingerprint === null) {
+        if ($fingerprint === null || !$this->ensureDir()) {
             return;
         }
         $file = $this->path($siteSlug);
@@ -103,6 +118,25 @@ class FacetsCache
         if (is_file($file)) {
             @unlink($file);
         }
+    }
+
+    /** The folder, with its .htaccess; false when it cannot be made. */
+    private function ensureDir(): bool
+    {
+        if (!is_dir($this->dir)) {
+            // World-writable like the rest of files/: GeoSync run by hand as
+            // root may make it, and the web server must still write in it.
+            if (!@mkdir($this->dir, 0777, true) && !is_dir($this->dir)) {
+                error_log('Cdash\FacetsCache: cannot create ' . $this->dir);
+                return false;
+            }
+            @chmod($this->dir, 0777);
+        }
+        $htaccess = $this->dir . '/.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, self::HTACCESS);
+        }
+        return true;
     }
 
     /** What the copy depends on, or null for an unknown site. */

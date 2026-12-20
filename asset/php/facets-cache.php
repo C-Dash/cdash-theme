@@ -9,8 +9,8 @@
  * 200 with the facets template, exactly what /search answers to a
  * facets-only request, when a fresh copy exists; 404 otherwise. cdash-layout.js
  * then asks /search itself, and search.phtml saves what it renders for next
- * time. Public counts only: the layout gives this URL to anonymous visitors
- * only, and only their counts are saved.
+ * time. The layout gives this URL to everyone, logged-in users included:
+ * nothing in CDASH is private, so every count is a visitor's.
  *
  * Like the other scripts here it lives under the theme folder, outside
  * Omeka's routing, until the planned CDASH module gives it a route.
@@ -37,8 +37,7 @@ if (!Cdash\FacetsCache::validSlug($slug)) {
 }
 
 try {
-    $cache = new Cdash\FacetsCache(cdash_db(), sys_get_temp_dir(), dirname(__DIR__, 2) . '/view');
-    $html = $cache->read($slug);
+    $html = cdash_facets_cache(dirname(__DIR__, 2) . '/view')->read($slug);
 } catch (\Throwable $e) {
     error_log('facets-cache.php: ' . $e->getMessage());
     $html = null;

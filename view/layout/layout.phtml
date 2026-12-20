@@ -24,10 +24,11 @@ try {
     $cdashSearchUrl = null;
 }
 // The saved copy of the whole collection's facets (asset/php/facets-cache.php),
-// which the drawer tries before asking the search page. Anonymous visitors
-// only: the copy holds public counts, and anyone logged in may see more.
+// which the drawer tries before asking the search page. For everyone,
+// logged-in users included: the whole collection is public, so the copy's
+// public counts are theirs too (by decision, 2026-12-20).
 $cdashFacetsCacheUrl = null;
-if ($cdashSearchUrl && !$this->identity()) {
+if ($cdashSearchUrl) {
     $cdashFacetsCacheUrl = $this->assetUrl('php/facets-cache.php');
     $cdashFacetsCacheUrl .= (strpos($cdashFacetsCacheUrl, '?') === false ? '?' : '&')
         . 'site=' . rawurlencode($site->slug());

@@ -129,7 +129,7 @@ function cdash_refresh_facets(Cdash\Db $db, string $baseUrl): array
     $themeDir = dirname(__DIR__, 2);
     $out = [];
     try {
-        $cache = new Cdash\FacetsCache($db, sys_get_temp_dir(), $themeDir . '/view');
+        $cache = new Cdash\FacetsCache($db, Cdash\FacetsCache::dir(cdash_omeka_path()), $themeDir . '/view');
         $slugs = array_column(
             $db->query('SELECT slug FROM site WHERE theme = ? ORDER BY id', [basename($themeDir)]),
             'slug'
@@ -142,7 +142,7 @@ function cdash_refresh_facets(Cdash\Db $db, string $baseUrl): array
         $cache->clear($slug);
         // What the drawer asks for (cdashFacetsOnlyUrl() in cdash-layout.js):
         // the facets alone, with the cheap sort. No cookie, so anonymous,
-        // which is the only case search.phtml saves.
+        // which search.phtml always saves.
         $url = $baseUrl . '/s/' . rawurlencode($slug) . '/search?sort=' . rawurlencode('relevance desc');
         $context = stream_context_create(['http' => [
             'method' => 'GET',

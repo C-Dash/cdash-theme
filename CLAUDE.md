@@ -157,19 +157,26 @@ links 404. No "Filter these items" button either.
   **One missing index did matter** (found 2026-12-20, after that
   measurement): `value (resource_id, property_id)`, see *Rebuilding or
   upgrading an instance*.
-- **The whole collection's facets are cached** for anonymous visitors.
-  `search.phtml` saves the template from an anonymous facets-only browse
-  (nothing narrows it) through `Cdash\FacetsCache`
-  (`asset/php/lib/Cdash/FacetsCache.php`) into `sys_get_temp_dir()` — never
-  the theme folder, which dev mounts read-only.
+- **The whole collection's facets are cached**, for everyone.
+  `search.phtml` saves the template from a facets-only browse (nothing
+  narrows it) through `Cdash\FacetsCache`
+  (`asset/php/lib/Cdash/FacetsCache.php`) into Omeka's
+  **`files/cdash-cache/`** (`cdash_facets_cache()` in `lib/bootstrap.php`),
+  on the persist volume in CDASH's containers, so a restart keeps it. Never
+  the theme folder, which dev mounts read-only. `files/` is web-served, so
+  the folder gets an `.htaccess` denying all access (made with the folder,
+  mode 0777 so a root GeoSync run cannot lock the web server out).
   `asset/php/facets-cache.php?site=<slug>` serves it or 404s; the layout gives
-  anonymous visitors that URL as `data-cache-src`, and `fetchDefault()` tries
-  it before `/search`. Stale when: over a day old (safety net for SQL by hand
-  or GeoSync on another instance); the item count, latest item `modified` or
-  item-pool size changed; or a `view/search/` template is newer.
-  `geosync-run.php` clears and recounts it after any change. Logged-in users
-  never read or write it (private items). The copy is in the container's
-  `/tmp`, so a restart starts cold.
+  everyone that URL as `data-cache-src`, and `fetchDefault()` tries it before
+  `/search`. Stale when: over a week old (safety net for SQL by hand); the
+  item count, latest item `modified` or item-pool size changed; or a
+  `view/search/` template is newer. `geosync-run.php` clears and recounts it
+  after any change. **No distinction between logged-in users and visitors**
+  (2026-12-20, by decision): everyone reads it and anyone's count is saved,
+  because **nothing in CDASH is private** — no item, media or value. A
+  private value is a data error to fix (five stray private House Numbers
+  were found on stage). If private content is ever wanted, this must change,
+  or a logged-in count would show visitors private totals.
 - **"Clear filters" resets the drawer, not the results** (by choice; running
   the empty search took 26 s on stage). JS loads the facets of the link's URL
   into the drawer via `facetsResponse()`; results, map and banner wait for
@@ -581,8 +588,12 @@ each instance live: site IDs and slugs differ (production's live site is 4 =
 - **`.mjs` served as `text/javascript`**, or the vendored PDF.js viewer fails
   (phones and tablets, and browsers without a built-in PDF viewer). PDFs must
   be on the site's own origin.
-- **The saved facets live in the container's `/tmp`**: a restart starts cold,
-  and the first anonymous drawer opening after it pays the full count.
+- **The saved facets live in Omeka's `files/cdash-cache/`**, which must be
+  writable by the web server (it is on the persist volume in CDASH's
+  containers, so a restart keeps it). If the folder cannot be made, nothing
+  is saved and every first drawer opening pays the full count. GeoSync's run
+  state and lock stay in `/tmp` (file locks are unreliable on network
+  shares).
 
 **After an Omeka or module upgrade, check the theme's overrides** against the
 new stock templates: `view/common/linked-resources.phtml` (the stock parts

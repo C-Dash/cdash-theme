@@ -1329,7 +1329,7 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
   // cards included, which took 26 s on a production-sized database (14 s for
   // the facets alone).
   //
-  // For anonymous visitors the layout adds data-cache-src, the saved copy of
+  // For everyone (logged-in users too) the layout adds data-cache-src, the saved copy of
   // those facets (asset/php/facets-cache.php, Cdash\FacetsCache), tried
   // first: it answers at once while fresh. A 404 (no fresh copy) or any
   // failure falls back to the search page, which counts them (about 9 s on

@@ -65,7 +65,28 @@ function cdash_report_time($app = null, ?int $time = null): string
  */
 function cdash_db(): \Cdash\Db
 {
-    return \Cdash\MysqliDb::fromIni(
-        (defined('CDASH_OMEKA_PATH') ? CDASH_OMEKA_PATH : '/var/www/html/omeka-s') . '/config/database.ini'
+    return \Cdash\MysqliDb::fromIni(cdash_omeka_path() . '/config/database.ini');
+}
+
+/**
+ * Omeka's folder: CDASH_OMEKA_PATH when a script sets it (geosync-run.php,
+ * --omeka), else Omeka's own OMEKA_PATH inside a template, else the Docker
+ * images' /var/www/html/omeka-s (for the scripts Apache serves directly).
+ */
+function cdash_omeka_path(): string
+{
+    if (defined('CDASH_OMEKA_PATH')) {
+        return CDASH_OMEKA_PATH;
+    }
+    return defined('OMEKA_PATH') ? OMEKA_PATH : '/var/www/html/omeka-s';
+}
+
+/** The Filters drawer's saved facets, for a theme's view/ folder. */
+function cdash_facets_cache(string $viewDir): \Cdash\FacetsCache
+{
+    return new \Cdash\FacetsCache(
+        cdash_db(),
+        \Cdash\FacetsCache::dir(cdash_omeka_path()),
+        $viewDir
     );
 }
