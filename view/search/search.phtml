@@ -210,11 +210,37 @@ echo $partial('common/cdash-page-header', [
  * the whole collection matches, so the map shows everything and no list is
  * sent. If the lookup fails, no island is written and the map keeps its last
  * state. JSON_HEX_* keep the island from closing its own script tag.
+ *
+ * "key" names the set of Places, not the page: the query without paging or
+ * sorting, for this site and this user (a logged-in user may match private
+ * items). Another page of a search lights the same Places, yet finding them
+ * reruns the whole search -- seconds on production. So cdash-map.js sends the
+ * key of the search the map already shows as X-CDASH-Map-Search, and when it
+ * is this one the island says "same" and carries no Places: no ID query, no
+ * SQL. Only a request that sends the header can get "same", so a full load,
+ * a shared link or a stale history entry always gets the list.
  */
 $isBrowse = $query->isBrowse();
+$mapKeyQuery = $this->params()->fromQuery();
+unset($mapKeyQuery['page'], $mapKeyQuery['per_page'], $mapKeyQuery['sort'], $mapKeyQuery['sort_by'], $mapKeyQuery['sort_order']);
+$mapKeyNormalize = function ($value) use (&$mapKeyNormalize) {
+    if (!is_array($value)) {
+        return (string) $value;
+    }
+    $value = array_filter(array_map($mapKeyNormalize, $value), fn ($v) => $v !== '' && $v !== []);
+    ksort($value);
+    return $value;
+};
+$mapUser = $this->identity();
+$mapKey = md5(json_encode([
+    $site ? $site->slug() : '',
+    $mapUser ? $mapUser->getId() : 0,
+    $mapKeyNormalize($mapKeyQuery),
+]));
+$mapSame = !$isBrowse && ($_SERVER['HTTP_X_CDASH_MAP_SEARCH'] ?? '') === $mapKey;
 $mapPlaces = [];
 $mapOk = true;
-if (!$isBrowse) {
+if (!$isBrowse && !$mapSame) {
     try {
         require_once dirname(__DIR__, 2) . '/asset/php/lib/bootstrap.php';
         $db = cdash_db();
@@ -246,10 +272,15 @@ if (!$isBrowse) {
 }
 $mapSearch = [
     'browse' => $isBrowse,
+    'key' => $mapKey,
     'url' => $this->serverUrl(true),
     'total' => $total,
-    'places' => $mapPlaces,
 ];
+if ($mapSame) {
+    $mapSearch['same'] = true;
+} else {
+    $mapSearch['places'] = $mapPlaces;
+}
 ?>
 <?php if ($mapOk): ?>
 <script type="application/json" id="cdash-search-map"><?= json_encode($mapSearch, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?></script>

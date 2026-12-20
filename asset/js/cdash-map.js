@@ -1096,7 +1096,11 @@ function readSearchFilter() {
 }
 
 function setSearchFilter(filter, wantFit) {
-  var same = filter && cdashSearchFilter && filter.url === cdashSearchFilter.url;
+  // The same search is the same key (the query without paging or sorting);
+  // a filter saved before keys existed has only its URL.
+  var same = filter && cdashSearchFilter && (filter.key
+    ? filter.key === cdashSearchFilter.key
+    : filter.url === cdashSearchFilter.url);
   cdashSearchFilter = filter;
   try {
     if (filter) {
@@ -1229,10 +1233,34 @@ function followSearch() {
     setSearchFilter(null, false);
     return;
   }
+  if (data.same) {
+    // Another page of the search the map already shows: the server skipped
+    // finding its Places because the X-CDASH-Map-Search header said so (see
+    // below). If the visitor pressed "Show all" while it loaded, the filter
+    // is gone and the map is left as they asked.
+    if (!cdashSearchFilter || cdashSearchFilter.key !== data.key) return;
+    data.places = cdashSearchFilter.places;
+    // Write the Places into the island, so the copy of this page that htmx
+    // keeps for Back/Forward is complete on its own: restored after another
+    // search, it must still light this one's Places.
+    delete data.same;
+    island.textContent = JSON.stringify(data).replace(/</g, '\\u003c');
+  }
   // On first load with a shared hash, the shared view wins, as for an item.
   var wantFit = !(cdashFirstRefresh && cdashInitialState);
-  setSearchFilter({ places: data.places || [], url: data.url, total: data.total }, wantFit);
+  setSearchFilter({ places: data.places || [], url: data.url, total: data.total, key: data.key }, wantFit);
 }
+
+// Tell the server which search the map already shows, by its key, on every
+// htmx request. A search page answering for the same search -- another page of
+// it, a re-sort -- then skips finding its Places (view/search/search.phtml), a
+// second run of the whole search. The key is the server's own, stored from the
+// island, so the two sides never have to agree on how a query is normalised.
+document.body.addEventListener('htmx:configRequest', function (evt) {
+  if (cdashSearchFilter && cdashSearchFilter.key) {
+    evt.detail.headers['X-CDASH-Map-Search'] = cdashSearchFilter.key;
+  }
+});
 
 // The first pass over the browse pane: the featured marker, and the search
 // the page may carry. Made here, not beside refreshFromBrowsePane(), because

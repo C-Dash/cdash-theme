@@ -220,6 +220,14 @@ links 404. No "Filter these items" button either.
   Pagination hidden.
 - **AdvancedSearch's `map_display` stays off** — it loads Mapping 1.x paths
   that 404 under 2.x and would build a second map.
+- **AdvancedSearch's resource navigation must be off** (site settings,
+  `advancedsearch_resource_nav_limit` 0 or no `advancedsearch_resource_nav_types`).
+  It is on by default, and on every search page (`view.browse.after`) it runs
+  the whole search a second time, sort and facets included, to keep 25 IDs in
+  the session for previous/next links that CDASH never shows. It also starts a
+  PHP session for every anonymous searcher. Off on stage since 2026-12-20;
+  **turn it off on production when 4.2.1 ships**. Still on for all sites on
+  the dev instance.
 
 ## The map follows the search
 
@@ -232,6 +240,17 @@ A search dims the Places it does not match, until "Show all".
   from `$response->getAllResourceIds('items')` by SQL (`lib/bootstrap.php`), in
   chunks of 5,000, so bounded by Places, not items. Empty when `browse`; not
   written if the lookup fails (the map keeps its last state).
+- **Page turns skip the lookup** (2026-12-20). `getAllResourceIds()` reruns
+  the whole search *with its street sort*, on every page. The island carries
+  a `key`: an md5 of the site, the user and the query without `page`,
+  `per_page` or sort parameters. `cdash-map.js` sends the key it holds as
+  `X-CDASH-Map-Search` on every htmx request; when it matches, the island is
+  `same: true` with no `places`, and the client writes its own Places back
+  into the island so htmx's history copy is complete. Only a request carrying
+  the header can get `same`, so full loads and shared links always get the
+  list. Verified with the general log: the street-sorted all-IDs query is gone
+  from page 2. On stage, a page turn of a 1,457-item search went from 11 s to
+  6 s (with resource navigation already off, below).
 - **Client** (`cdash-map.js`). `followSearch()` runs from
   `refreshFromBrowsePane()`, on every swap and history restore. Unlisted
   markers are dimmed: `setOpacity(DIMMED_OPACITY)` (0.5; 0.3 vanished) and a
