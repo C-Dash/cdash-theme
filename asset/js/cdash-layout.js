@@ -741,6 +741,117 @@ function pageKey(url) {
 })();
 
 // ---------------------------------------------------------------------------
+// "Return to" by going back (2026-12-20).
+//
+// A return link (the "Return to" crumb, or the Place crumb when the visitor
+// came from that Place: both carry data-cdash-restore-scroll) is a plain
+// boosted link, so following it re-runs the page on the server: a large
+// search took 9 s on stage, where Back shows htmx's saved copy at once. So
+// when the target is still earlier in this tab's history, the link goes back
+// to it -- history.go(-n), the same as pressing Back n times. Otherwise (a
+// shared link, a page reached another way) it stays an ordinary link.
+//
+// Each history entry made here carries its position in history.state
+// (cdashNav: {sid, pos}); sessionStorage cdash.nav holds the page key at each
+// position. sid changes on every full load that is not a reload, since the
+// positions of entries before it are not known. htmx resets an entry's state
+// to {htmx: true} when it leaves the page (saveCurrentPageToHistory), so
+// replaceState is wrapped to carry cdashNav through any call that drops it.
+// ---------------------------------------------------------------------------
+(function () {
+  const NAV_KEY = 'cdash.nav';
+  let nav = null;   // {sid, keys: [page key at each position]}
+  let pos = null;   // this entry's position; null when not known
+
+  function readNav() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(NAV_KEY));
+      return v && typeof v.sid === 'string' && Array.isArray(v.keys) ? v : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function writeNav() {
+    try {
+      sessionStorage.setItem(NAV_KEY, JSON.stringify(nav));
+    } catch (err) {
+      // Return links stay ordinary links.
+    }
+  }
+
+  const replaceState = history.replaceState.bind(history);
+  history.replaceState = function (state, title, url) {
+    const kept = history.state && history.state.cdashNav;
+    if (kept && state && typeof state === 'object' && !state.cdashNav) {
+      state = Object.assign({}, state, { cdashNav: kept });
+    }
+    return replaceState(state, title, url);
+  };
+
+  function tag() {
+    replaceState(Object.assign({}, history.state || {}, {
+      cdashNav: { sid: nav.sid, pos: pos },
+    }), '', window.location.href);
+  }
+
+  function startNew() {
+    nav = {
+      sid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      keys: [pageKey(window.location.href)],
+    };
+    pos = 0;
+    tag();
+    writeNav();
+  }
+
+  // A reload keeps its entry's state, and so its place in the list.
+  nav = readNav();
+  const own = history.state && history.state.cdashNav;
+  if (nav && own && own.sid === nav.sid && own.pos >= 0 && own.pos <= nav.keys.length) {
+    pos = own.pos;
+    nav.keys[pos] = pageKey(window.location.href);
+    writeNav();
+  } else {
+    startNew();
+  }
+
+  document.body.addEventListener('htmx:pushedIntoHistory', function () {
+    if (pos === null) {
+      startNew();
+      return;
+    }
+    pos += 1;
+    nav.keys.length = pos;   // a new page drops the entries ahead, as the browser does
+    nav.keys.push(pageKey(window.location.href));
+    tag();
+    writeNav();
+  });
+
+  window.addEventListener('popstate', function (event) {
+    const st = event.state && event.state.cdashNav;
+    pos = st && nav && st.sid === nav.sid ? st.pos : null;
+  });
+
+  // Capture phase, so it runs before htmx's own click handler on the link.
+  document.addEventListener('click', function (event) {
+    if (event.defaultPrevented || event.button !== 0
+      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest && event.target.closest('a[data-cdash-restore-scroll]');
+    if (!link || pos === null || !nav) return;
+    const key = pageKey(link.href);
+    for (let i = pos - 1; i >= 0; i--) {
+      if (nav.keys[i] === key) {
+        event.preventDefault();
+        event.stopPropagation();
+        history.go(i - pos);
+        return;
+      }
+    }
+  }, true);
+})();
+
+// ---------------------------------------------------------------------------
 // Scroll memory: going back returns to where the visitor was.
 //
 // Going FORWARD opens at the top, told to by `scroll:#showresult:top` in the

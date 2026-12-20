@@ -421,6 +421,16 @@ questioning.
   The target is the most recent page of an offered kind (`cdash.recent` in
   `sessionStorage`). URLs are compared through `pageKey()`, path and query
   only, since every URL carries the continuously rewritten map hash.
+  **A return link goes back when it can** (2026-12-20): when its target is
+  earlier in this tab's history, a click on any `a[data-cdash-restore-scroll]`
+  is `history.go(-n)`, so htmx shows its saved copy instead of re-running the
+  page (a large search: 9 s on stage → instant). Each entry carries
+  `cdashNav: {sid, pos}` in `history.state`; `cdash.nav` in
+  `sessionStorage` maps positions to page keys; a full load that is not a
+  reload starts a new `sid`. htmx resets an entry's state to `{htmx: true}`
+  when leaving it, so `history.replaceState` is wrapped to keep `cdashNav`.
+  Otherwise the link is ordinary. Forward afterwards leads into the skipped
+  pages, as after pressing Back.
 - **The card grid is one card.** `view/common/cdash-card.phtml` renders both
   grids (Linked Resources on a Place page; search results and folder
   contents); `_resource-list.scss` styles both. **Neither renders
