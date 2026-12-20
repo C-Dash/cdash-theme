@@ -45,6 +45,7 @@ if ($itemSetShow) {
         // "Filter these items": a search limited to this folder. Not worth
         // offering for one item.
         'scope' => $total > 1 ? ['item_set_id' => $itemSet->id()] : null,
+        'scopeOf' => $total > 1 ? ['kind' => 'folder', 'id' => $itemSet->id(), 'count' => $total] : null,
     ]);
 } else {
     echo $this->partial('common/cdash-page-header', [
@@ -94,6 +95,10 @@ if ($itemSetShow) {
 
 
 <?php $this->trigger('view.browse.before'); ?>
+<?php // The Folder's list, pagers included: what cdash-layout.js hides while
+      // the Folder is shown through the active search ("A Place or Folder
+      // through the active search"). ?>
+<div data-cdash-scope-list>
 <?php echo $pager; ?>
 <?php
 /**
@@ -155,6 +160,7 @@ foreach ($items as $item):
 
 <?php endforeach; ?>
 </div>
-<?php echo ($itemSetShow) ? '</div>' : ''; ?>
 <?php $this->trigger('view.browse.after'); ?>
 <?php echo $pager; ?>
+</div>
+<?php echo ($itemSetShow) ? '</div>' : ''; ?>

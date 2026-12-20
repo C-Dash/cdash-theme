@@ -2782,8 +2782,17 @@ summary.cdash-facet-label {
   background: var(--cdash-browse-boundary);
 }
 
+.cdash-scope-waiting,
 .cdash-search-noresults {
   font-style: italic;
+}
+
+.cdash-scope-waiting {
+  color: var(--cdash-darkgray);
+}
+
+.cdash-scope-more {
+  margin-top: 1em;
 }
 
 /*# sourceMappingURL=style.css.map */

@@ -113,6 +113,61 @@ if (($_SERVER['HTTP_X_CDASH_FACETS_ONLY'] ?? '') === '1') {
     return;
 }
 
+// A Place or Folder page shown through the active search (cdash-layout.js,
+// "A Place or Folder through the active search") asks with
+// X-CDASH-Results-Only for the cards of this scoped search, its total and
+// its facets: no page header, no map island (the map already shows the
+// search) and no view.browse events, so nothing else runs the search again.
+// Cards as on the page they replace: a Place's Documents without the Place's
+// title in front, a Folder's with it, as browse.phtml does. More than one
+// page of matches ends in a link to the scoped search itself.
+$resultsOnly = $_SERVER['HTTP_X_CDASH_RESULTS_ONLY'] ?? '';
+if ($resultsOnly === 'place' || $resultsOnly === 'folder') {
+    $total = (int) $response->getTotalResults();
+    $filterLocale = (bool) $this->siteSetting('filter_locale_values');
+    $valueLang = $filterLocale ? [$this->lang(), ''] : null;
+    $bodyTerm = $this->siteSetting('browse_body_property_term');
+    $resources = array_filter(
+        $response->getResources('items'),
+        fn ($resource) => $resource instanceof \Omeka\Api\Representation\ItemRepresentation
+    );
+    $seeAllQuery = $this->params()->fromQuery();
+    unset($seeAllQuery['per_page'], $seeAllQuery['page'], $seeAllQuery['sort']);
+    $seeAllUrl = strtok($this->serverUrl(true), '?') . '?' . http_build_query($seeAllQuery);
+    ?>
+    <div class="cdash-scope-matches" data-total="<?= $total ?>">
+        <?php if ($resources): ?>
+        <div class="cdash-card-grid">
+            <?php foreach ($resources as $resource):
+                $placeTitle = '';
+                if ($resultsOnly === 'folder') {
+                    $placeValue = $resource->value('cdash:placeItem');
+                    $placeTitle = ($placeValue && 'resource' === $placeValue->type())
+                        ? $placeValue->valueResource()->displayTitle()
+                        : '';
+                }
+                echo $partial('common/cdash-card', [
+                    'resource' => $resource,
+                    'titlePrefix' => $placeTitle,
+                    'description' => $bodyTerm
+                        ? $resource->value($bodyTerm, ['lang' => $valueLang])
+                        : $resource->displayDescription(null, $valueLang),
+                    'valueLang' => $valueLang,
+                ]);
+            endforeach; ?>
+        </div>
+        <?php endif; ?>
+        <?php if ($total > count($resources)): ?>
+        <p class="cdash-scope-more">
+            <a href="<?= $escape($seeAllUrl) ?>"><?= $escape(sprintf($translate('See all %d in Search Results'), $total)) ?></a>
+        </p>
+        <?php endif; ?>
+    </div>
+    <template id="cdash-facets-source"><?= $partial('search/facets-list', $variables) ?></template>
+    <?php
+    return;
+}
+
 $this->htmlElement('body')->appendAttribute('class', 'search-page resource browse');
 
 $total = (int) $response->getTotalResults();

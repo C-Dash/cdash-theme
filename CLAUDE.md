@@ -271,6 +271,23 @@ A search dims the Places it does not match, until "Show all".
   *end* of that block: `followSearch()` needs the block's `var`s assigned, and
   hoisting leaves them undefined earlier. Markers arrive asynchronously, so
   `pushMarkers()` applies any filter set before they did.
+- **Places and Folders follow it too** (2026-12-20, `cdash-layout.js`, "A
+  Place or Folder through the active search"). While a search is active, a
+  *lit* Place, or any Folder, with a "Filter these items" oval opens showing
+  only its matching items: the active search (`cdash.mapSearch` `url`) with
+  this page's limit instead of its own (`filter[1]` res / `item_set_id`),
+  fetched with `X-CDASH-Results-Only: place|folder`; `search.phtml` answers
+  with cards, `data-total` and the facets template, no island, no
+  `view.browse` events. The page's `[data-cdash-scope-list]` is hidden, not
+  removed; the header says "5 of 6 documents match your filters" and the oval
+  "Show all" (this page only). The drawer gets the narrowed facets. Unlit
+  Place, no matches, or all matching: the page as rendered, no change. The
+  state is in the page (`data-cdash-scope-state` loading/filtered/all,
+  `-key`), so history restores it; a restored page whose search ended or
+  changed starts over. The map's "Show all" dispatches
+  `cdash:mapSearchChanged` and the page shows everything. Up to 100 matches
+  (the config's largest `per_page`), then "See all N in Search Results".
+  Shared links have no active search and show the whole page.
 
 ## How it fits together
 

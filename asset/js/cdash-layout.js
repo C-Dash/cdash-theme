@@ -999,10 +999,16 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
   }
 
   function fromPage() {
+    // First, so a narrowed page's own facets template (in its matches box)
+    // is in place, or gone, before it is looked for below.
+    const narrowing = followActiveSearch();
     const tpl = document.querySelector('#content template#cdash-facets-source');
     if (!tpl) {
       const scoped = document.querySelector('#content [data-cdash-scope]');
       pendingScope = scoped ? scoped.dataset.cdashScope : null;
+      // The drawer will get the narrowed search's facets with its cards; the
+      // plain scope's must not be fetched over them meanwhile.
+      if (narrowing) pendingScope = null;
       if (!pendingScope) return false;
       if (drawerIsOpen()) loadScope();
       return true;
@@ -1015,11 +1021,192 @@ document.body.addEventListener('htmx:configRequest', function (evt) {
     return true;
   }
 
+  // -------------------------------------------------------------------------
+  // A Place or Folder through the active search (2026-12-20).
+  //
+  // While a search is active -- the map dims what it does not match, until
+  // its "Show all" -- a Place it lights, or any Folder, opens showing only
+  // the items that match: the active search limited to this page ("Within
+  // Place/Folder", the same limit "Filter these items" uses), fetched with
+  // X-CDASH-Results-Only (view/search/search.phtml answers with the cards,
+  // the total and the facets). The page's own list ([data-cdash-scope-list])
+  // is hidden, not removed; the header says "3 of 12 documents match your
+  // filters" and its oval reads "Show all", which puts the list back for
+  // this page only. The drawer gets the narrowed search's facets, so the
+  // visitor's choices stay ticked and Apply stays within this page.
+  //
+  // Nothing changes when: no search is active; a Place is not lit (it has
+  // no matching Documents -- the map already knows, so no request); nothing
+  // or everything matches (the list is shown as it is). A shared link has
+  // no active search, so it shows the whole page.
+  //
+  // The state lives in the page (data-cdash-scope-state on the list:
+  // loading, filtered or all; data-cdash-scope-key the search it was made
+  // for), so htmx's history copy restores it as it was left. A restored page
+  // whose search has since ended or changed starts over.
+  // -------------------------------------------------------------------------
+  const MAP_SEARCH_KEY = 'cdash.mapSearch';   // cdash-map.js owns it
+  const SCOPE_MAX = 100;   // the config's largest per_page
+
+  function activeSearch() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(MAP_SEARCH_KEY));
+      return v && v.url && Array.isArray(v.places) ? v : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // The active search, limited to this Place or Folder instead of whatever
+  // it was limited to, from its first page, in its default order.
+  function narrowedUrl(searchUrl, kind, id) {
+    const u = new URL(searchUrl, window.location.href);
+    const p = u.searchParams;
+    ['page', 'per_page', 'sort', 'sort_by', 'sort_order'].forEach(function (k) { p.delete(k); });
+    // filter[1] is the drawer's "Within" box; a Place limit at any index
+    // goes too.
+    const drop = new Set(['1']);
+    p.forEach(function (v, k) {
+      const m = /^filter\[(\d+)\]\[type\]$/.exec(k);
+      if (m && v === 'res' && p.get('filter[' + m[1] + '][field]') === 'cdash:placeItem') drop.add(m[1]);
+    });
+    Array.from(p.keys()).forEach(function (k) {
+      const m = /^filter\[(\d+)\]/.exec(k);
+      if ((m && drop.has(m[1])) || k.indexOf('item_set_id') === 0) p.delete(k);
+    });
+    if (kind === 'folder') {
+      p.set('item_set_id', id);
+    } else {
+      p.set('filter[1][field]', 'cdash:placeItem');
+      p.set('filter[1][type]', 'res');
+      p.set('filter[1][val]', id);
+    }
+    return u.pathname + u.search;
+  }
+
+  function scopeParts() {
+    const button = document.querySelector('#content button.cdash-filter-scope[data-cdash-scope-kind]');
+    const list = document.querySelector('#content [data-cdash-scope-list]');
+    const detail = document.querySelector('#content .cdash-page-header .cdash-page-meta-detail');
+    return button && list && detail ? { button: button, list: list, detail: detail } : null;
+  }
+
+  function nounFor(kind, n) {
+    if (kind === 'place') return n === 1 ? 'document' : 'documents';
+    return n === 1 ? 'item' : 'items';
+  }
+
+  // Back to the page as the server rendered it.
+  function showWhole(parts, state) {
+    const box = parts.list.previousElementSibling;
+    if (box && box.classList.contains('cdash-scope-box')) box.remove();
+    parts.list.hidden = false;
+    if (parts.detail.dataset.cdashWhole !== undefined) parts.detail.textContent = parts.detail.dataset.cdashWhole;
+    parts.button.textContent = parts.button.dataset.cdashWholeLabel || parts.button.textContent;
+    delete parts.button.dataset.cdashNarrowed;
+    if (state) parts.list.dataset.cdashScopeState = state;
+    else { delete parts.list.dataset.cdashScopeState; delete parts.list.dataset.cdashScopeKey; }
+  }
+
+  // Returns true when it starts a fetch: the caller then leaves the drawer to
+  // it.
+  function followActiveSearch() {
+    const parts = scopeParts();
+    if (!parts) return false;
+    const search = activeSearch();
+    const state = parts.list.dataset.cdashScopeState;
+    if (state === 'filtered' || state === 'all') {
+      if (search && search.key === parts.list.dataset.cdashScopeKey) return false;   // as it was left
+      showWhole(parts, null);
+    } else if (state === 'loading') {
+      showWhole(parts, null);   // restored mid-fetch: start again
+    }
+    if (!search) return false;
+
+    const kind = parts.button.dataset.cdashScopeKind;
+    const id = parts.button.dataset.cdashScopeId;
+    const count = parseInt(parts.button.dataset.cdashScopeCount, 10) || 0;
+    if (kind === 'place' && search.places.map(String).indexOf(String(id)) === -1) return false;
+
+    const url = narrowedUrl(search.url, kind, id);
+    const fetchUrl = new URL(url, window.location.href);
+    fetchUrl.searchParams.set('per_page', String(SCOPE_MAX));
+
+    if (parts.detail.dataset.cdashWhole === undefined) parts.detail.dataset.cdashWhole = parts.detail.textContent;
+    if (!parts.button.dataset.cdashWholeLabel) parts.button.dataset.cdashWholeLabel = parts.button.textContent.trim();
+    parts.list.dataset.cdashScopeState = 'loading';
+    parts.list.dataset.cdashScopeKey = search.key || '';
+    parts.list.hidden = true;
+    const box = document.createElement('div');
+    box.className = 'cdash-scope-box';
+    const waiting = document.createElement('p');
+    waiting.className = 'cdash-scope-waiting';
+    waiting.textContent = 'Finding the ' + nounFor(kind, 2) + ' that match your filters…';
+    box.appendChild(waiting);
+    parts.list.before(box);
+
+    fetch(fetchUrl.pathname + fetchUrl.search, {
+      credentials: 'same-origin',
+      headers: { 'X-CDASH-Results-Only': kind },
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        if (!box.isConnected) return;   // the visitor has moved on
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const matches = doc.querySelector('.cdash-scope-matches');
+        const tpl = doc.querySelector('template#cdash-facets-source');
+        if (!matches) throw new Error('no results in the response');
+        const total = parseInt(matches.dataset.total, 10) || 0;
+        // Nothing matches, or everything does: the page as it is.
+        if (total === 0 || total >= count) {
+          showWhole(parts, 'all');
+          return;
+        }
+        box.replaceChildren(document.importNode(matches, true));
+        // Kept in the page for Back/Forward: fromPage() installs it from
+        // there on a history restore.
+        if (tpl) box.appendChild(document.importNode(tpl, true));
+        parts.detail.textContent = total.toLocaleString() + ' of ' + count.toLocaleString() + ' ' +
+          nounFor(kind, count) + ' match your filters';
+        parts.button.textContent = 'Show all';
+        parts.button.dataset.cdashNarrowed = '1';
+        parts.list.dataset.cdashScopeState = 'filtered';
+        if (window.htmx) htmx.process(box);
+        if (tpl) {
+          install(document.importNode(tpl.content, true));
+          shownScope = url;
+          pendingScope = null;
+        }
+      })
+      .catch(function (err) {
+        console.error('CDASH: the matching items could not be loaded: ' + err.message);
+        if (box.isConnected) showWhole(parts, null);
+      });
+    return true;
+  }
+
+  // "Show all" on the map ends the search: a narrowed page shows everything.
+  document.addEventListener('cdash:mapSearchChanged', function (evt) {
+    if (evt.detail && evt.detail.filter) return;
+    const parts = scopeParts();
+    if (parts && parts.list.dataset.cdashScopeState) showWhole(parts, null);
+  });
+
   // "Filter these items": open the drawer on this page's scope. Opening fires
   // cdash:filtersOpened, which loads it; an open drawer loads it here.
+  // Narrowed by the active search, the same button reads "Show all" and puts
+  // the page's whole list back instead.
   document.body.addEventListener('click', function (evt) {
     const button = evt.target.closest && evt.target.closest('button[data-cdash-scope]');
     if (!button) return;
+    if (button.dataset.cdashNarrowed === '1') {
+      const parts = scopeParts();
+      if (parts) showWhole(parts, 'all');
+      return;
+    }
     pendingScope = button.dataset.cdashScope;
     if (drawerIsOpen()) loadScope();
     else window.dispatchEvent(new CustomEvent('cdash:openFilters'));

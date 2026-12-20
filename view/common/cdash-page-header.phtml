@@ -11,6 +11,11 @@
  *   $scope   the search query that limits a search to this page's contents --
  *            ['item_set_id' => <id>] for a Folder, a cdash:placeItem filter
  *            for a Place -- or null. Draws "Filter these items".
+ *   $scopeOf ['kind' => 'place'|'folder', 'id' => <id>, 'count' => <n>]:
+ *            which Place or Folder $scope limits to, and how many items
+ *            its page lists. Carried on the button as data-cdash-scope-*,
+ *            for "A Place or Folder through the active search" in
+ *            cdash-layout.js. Optional.
  *
  * "Filter these items" opens the Filters drawer limited to this Folder or
  * Place, with its counts ("Search facets in the Filters drawer" in
@@ -35,6 +40,7 @@ $translate = $this->plugin('translate');
 $kind = $kind ?? '';
 $detail = $detail ?? '';
 $place = $place ?? null;
+$scopeOf = $scopeOf ?? null;
 $scopeUrl = '';
 if (!empty($scope)) {
     try {
@@ -58,10 +64,15 @@ if (!empty($scope)) {
         <?php if ($kind !== '' && $detail !== ''): ?>
         <span class="cdash-page-meta-sep" aria-hidden="true">&middot;</span>
         <?php endif; ?>
-        <?php echo $escape($detail); ?>
+        <span class="cdash-page-meta-detail"><?php echo $escape($detail); ?></span>
         <?php if ($scopeUrl !== ''): ?>
         <button type="button" class="cdash-filter-scope"
-                data-cdash-scope="<?php echo $escape($scopeUrl); ?>"><?php
+                data-cdash-scope="<?php echo $escape($scopeUrl); ?>"
+                <?php if ($scopeOf): ?>
+                data-cdash-scope-kind="<?php echo $escape($scopeOf['kind']); ?>"
+                data-cdash-scope-id="<?php echo (int) $scopeOf['id']; ?>"
+                data-cdash-scope-count="<?php echo (int) $scopeOf['count']; ?>"
+                <?php endif; ?>><?php
             echo $escape($translate('Filter these items'));
         ?></button>
         <?php endif; ?>

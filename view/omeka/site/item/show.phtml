@@ -183,6 +183,9 @@ echo $this->partial('common/cdash-page-header', [
     'scope' => !$isDocument && ($documents ?? 0) > 1
         ? ['filter' => [1 => ['field' => 'cdash:placeItem', 'type' => 'res', 'val' => $item->id()]]]
         : null,
+    'scopeOf' => !$isDocument && ($documents ?? 0) > 1
+        ? ['kind' => 'place', 'id' => $item->id(), 'count' => $documents]
+        : null,
 ]);
 ?>
 <?php if ($isDocument): ?>

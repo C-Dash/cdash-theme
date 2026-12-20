@@ -46,7 +46,10 @@ foreach ($resourcePropertiesAll as $type => $resourceProperties) {
 }
 $resourcePropertiesSelect->setValueOptions($valueOptions);
 ?>
-<div id="linked-resources">
+<?php // data-cdash-scope-list: what cdash-layout.js hides while this Place's
+      // Documents are shown through the active search ("A Place or Folder
+      // through the active search"). ?>
+<div id="linked-resources" data-cdash-scope-list>
 
 
 <div class="linked-header">

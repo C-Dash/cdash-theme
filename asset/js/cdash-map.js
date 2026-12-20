@@ -1111,6 +1111,10 @@ function setSearchFilter(filter, wantFit) {
   } catch (err) {
     // The dimming just will not survive a reload.
   }
+  // For cdash-layout.js ("A Place or Folder through the active search"): a
+  // Place or Folder page narrowed by this search shows everything again when
+  // "Show all" ends it.
+  document.dispatchEvent(new CustomEvent('cdash:mapSearchChanged', { detail: { filter: filter } }));
   // The same search again (Back to it, a re-sort, another page of it) needs
   // no re-framing; a new one may.
   wantFit = wantFit && !same;

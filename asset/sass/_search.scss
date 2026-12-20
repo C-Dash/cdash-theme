@@ -134,8 +134,20 @@ summary.cdash-facet-label {
   background: var(--cdash-browse-boundary);
 }
 
-// ---- The results ----
-
+// A Place or Folder page narrowed by the active search (cdash-layout.js,
+// "A Place or Folder through the active search"): the line shown while its
+// matches load, and the link to the rest when there are more than one page.
+.cdash-scope-waiting,
 .cdash-search-noresults {
   font-style: italic;
 }
+
+.cdash-scope-waiting {
+  color: var(--cdash-darkgray);
+}
+
+.cdash-scope-more {
+  margin-top: 1em;
+}
+
+// ---- The results ----
