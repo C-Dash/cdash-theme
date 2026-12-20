@@ -1904,7 +1904,7 @@ html, body {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 10px;
+  width: 11px;
   height: 43px;
   transform: translate(-50%, -50%);
   border: 1px solid var(--cdash-grip-fg);
@@ -1918,7 +1918,7 @@ html, body {
 
 .cdash-pane-grid.cdash-is-tall .cdash-pane-divider .cdash-grip {
   width: 43px;
-  height: 10px;
+  height: 11px;
 }
 
 /* ---- Pane tabs ----
