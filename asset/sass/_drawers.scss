@@ -33,6 +33,15 @@
   background: var(--cdash-browse-pullout-bg);
 }
 
+/* Pushing rather than covering: while the open Filters drawer leaves room for
+   two card columns, the browse pane's content gives up the drawer's width
+   (and the edge strip's overhang), so the results reflow beside it and scroll
+   with the drawer open. cdash-layout.js (pullOut, updatePush) decides and
+   sets the width in px. style.css is screen only, so print is unaffected. */
+.cdash-browse-pane.cdash-filters-pushed > .cdash-pane-content {
+  width: calc(100% - var(--cdash-filters-push, 0px));
+}
+
 /* Fully shut: no width, and no border left behind as a sliver. */
 .cdash-pullout.cdash-pullout-collapsed {
   border-width: 0;

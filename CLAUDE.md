@@ -371,6 +371,16 @@ questioning.
   not `@media`. Declared on `.cdash-browse-pane .cdash-pane-content` in
   `_panes.scss`; the pane is resizable, so a phone and a narrow pane are the
   same problem.
+- **The open Filters drawer pushes the results aside** while two card
+  columns still fit beside it (`PUSH_ON_PX` 500 / `PUSH_OFF_PX` 475 left
+  over, in `cdash-layout.js` `updatePush()`); otherwise it floats over them.
+  Pushing shrinks the browse pane's `.cdash-pane-content` by the drawer's
+  width plus the edge strip's 8 px overhang (`cdash-filters-pushed`,
+  `--cdash-filters-push`), so the container query and the grid react; the
+  pane itself, and so the map, never changes size. An unsized drawer opens
+  at 320 px where that pushes, else 50%. **The Layers drawer never pushes**
+  (it would resize the map: the camBase hazard). Needs a browse pane of
+  about 830 px, so not at a 50/50 split on a laptop.
 - **The sticky page header**, `.cdash-page-header`, is one partial,
   `view/common/cdash-page-header.phtml` (item page, both listings, search):
   breadcrumbs, title, then "Place · 6 documents" and the like. Callers compute

@@ -44,10 +44,27 @@ document.addEventListener('alpine:init', () => {
     }
   }
 
-  function storedPct(key) {
+  function storedPct(key, fallback = DEFAULT_OPEN_PCT) {
     const v = loadLayout()[key];
-    return typeof v === 'number' && isFinite(v) ? v : DEFAULT_OPEN_PCT;
+    return typeof v === 'number' && isFinite(v) ? v : fallback;
   }
+
+  // The Filters drawer pushes the results aside, rather than covering them,
+  // while at least two card columns still fit beside it (cards are 200px,
+  // _cards.scss; plus the gap, #showresult's padding and its scrollbar). Below
+  // that it floats over them as before: one column beside a drawer is worse
+  // than a drawer you close. Two thresholds, so a drag hovering near the
+  // boundary does not flip the mode back and forth.
+  const PUSH_ON_PX = 500;
+  const PUSH_OFF_PX = 475;
+  // The drawer's resize strip overhangs its border by this much
+  // (.cdash-pullout-edge, _drawers.scss). Pushed content stops short of it,
+  // or the strip would sit on the results' scrollbar.
+  const PUSH_EDGE_GAP_PX = 8;
+  // A first opening, before the visitor has chosen a width: wide enough for
+  // the facet labels, and narrow enough to leave the grid room on a laptop.
+  // Used only where it allows pushing; otherwise DEFAULT_OPEN_PCT.
+  const FILTERS_DEFAULT_PX = 320;
 
   // One pointer gesture on el, reported as a signed distance along one axis.
   //
@@ -371,7 +388,9 @@ document.addEventListener('alpine:init', () => {
         // only ever a fraction of the pane's.
         paneEl = pulloutEl.parentElement;
 
-        this.lastOpenPct = storedPct(this.storageKey());
+        // null for a Filters drawer never sized: open() picks its width then,
+        // when the pane's width is known.
+        this.lastOpenPct = storedPct(this.storageKey(), this.side === 'end' ? null : DEFAULT_OPEN_PCT);
         this.setOpen(0, false);
 
         this.$watch('parentCollapsed', (val) => {
@@ -389,7 +408,34 @@ document.addEventListener('alpine:init', () => {
           this.$watch('collapsed', (val) => {
             if (!val) document.dispatchEvent(new CustomEvent('cdash:filtersOpened'));
           });
+          // The drawer's width is a percentage of the pane, so dragging the
+          // divider or resizing the window changes how much room is left.
+          new ResizeObserver(() => this.updatePush()).observe(paneEl);
+          // An animated open pushes once the drawer has arrived, not on every
+          // frame of the slide.
+          pulloutEl.addEventListener('transitionend', () => this.updatePush());
         }
+      },
+
+      // Filters only. Sets the pane's cdash-filters-pushed class and the
+      // width the content gives up (--cdash-filters-push, _drawers.scss).
+      updatePush() {
+        if (this.side !== 'end') return;
+        const paneW = paneEl.clientWidth;
+        const giveUp = this.openPct > 0 ? (this.openPct / 100) * paneW + PUSH_EDGE_GAP_PX : 0;
+        const left = paneW - giveUp;
+        const wasPushed = paneEl.classList.contains('cdash-filters-pushed');
+        const push = giveUp > 0 && left >= (wasPushed ? PUSH_OFF_PX : PUSH_ON_PX);
+        paneEl.classList.toggle('cdash-filters-pushed', push);
+        if (push) paneEl.style.setProperty('--cdash-filters-push', Math.round(giveUp) + 'px');
+      },
+
+      defaultOpenPct() {
+        const paneW = this.axisSize();
+        if (paneW - FILTERS_DEFAULT_PX - PUSH_EDGE_GAP_PX >= PUSH_ON_PX) {
+          return (FILTERS_DEFAULT_PX / paneW) * 100;
+        }
+        return DEFAULT_OPEN_PCT;
       },
 
       storageKey() {
@@ -406,8 +452,12 @@ document.addEventListener('alpine:init', () => {
       },
 
       setOpen(pct, animated) {
+        const opening = pct > this.openPct;
         this.openPct = clamp(pct, 0, DRAWER_MAX_PCT);
         applyPct(pulloutEl, '--cdash-pullout-w', 'cdash-pullout-animating', this.openPct, animated);
+        // Closing un-pushes at once, so the grid widens under the closing
+        // drawer; an animated opening waits for transitionend.
+        if (!animated || !opening) this.updatePush();
       },
 
       collapse() {
@@ -418,6 +468,7 @@ document.addEventListener('alpine:init', () => {
 
       open() {
         this.collapsed = false;
+        if (this.lastOpenPct === null) this.lastOpenPct = this.defaultOpenPct();
         this.setOpen(this.clampOpen(this.lastOpenPct), true);
         handOffFocus(this, pulloutEl.querySelector('.cdash-pullout-handle'), '#' + pulloutEl.id + ' .cdash-pullout-edge');
       },
