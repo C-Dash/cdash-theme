@@ -152,9 +152,11 @@ links 404. No "Filter these items" button either.
   sorted results query, and the default street sort is 5 s of 14 s on stage;
   counts are identical. `facets-list.phtml` then leaves `sort` out of the
   hidden inputs and "Clear filters", or Apply would carry it into the
-  visitor's search. The cost on stage is the street sort and the facet
-  queries (AdvancedSearch writes every matching ID into an `IN (…)`), **not
-  missing indexes** — measured with `performance_schema`.
+  visitor's search. The cost on stage was the street sort and the facet
+  queries (AdvancedSearch writes every matching ID into an `IN (…)`).
+  **One missing index did matter** (found 2026-12-20, after that
+  measurement): `value (resource_id, property_id)`, see *Rebuilding or
+  upgrading an instance*.
 - **The whole collection's facets are cached** for anonymous visitors.
   `search.phtml` saves the template from an anonymous facets-only browse
   (nothing narrows it) through `Cdash\FacetsCache`
@@ -520,6 +522,23 @@ each instance live: site IDs and slugs differ (production's live site is 4 =
   (`advancedsearch_resource_nav_limit` 0). On by default; doubles the cost of
   every search page (see *The search page*). Off on stage; **turn it off on
   production when 4.2.1 ships**; still on for the dev instance.
+
+**Database:**
+
+- **Index `idx_resource_property` on `value (resource_id, property_id)`**:
+  `CREATE INDEX idx_resource_property ON value (resource_id, property_id);`
+  Neither Omeka nor module Common creates it (Common adds
+  `(property_id, value)` and `(property_id, value_resource_id)`). Without it
+  every "this item's value of property X" join (filters, street sort, facets,
+  counts) reads all ~15 values of the item through the `resource_id` index,
+  or MySQL intersects the `property_id` index with the `is_public` one and
+  reads ~2 M entries. On stage (2.37 M values) it built online in 12 s and
+  halved search times: the Harvard / Exterior + Detail View page turn went
+  from 12 s to 7 s (database 9.96 s → ~4.3 s); a no-text Exterior View
+  results page from 3.1 s to 1.4 s. On stage and the 4.2.1 dev instance
+  since 2026-12-20. **Production gets it when 4.2.1 ships**, not before (by
+  decision: the 4.1.1 production instance stays as it is). Undo:
+  `DROP INDEX idx_resource_property ON value;`
 
 **Modules:**
 
