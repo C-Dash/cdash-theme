@@ -170,8 +170,8 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -6px;
-  right: -6px;
+  left: -7.5px;
+  right: -7.5px;
 }
 
 .cdash-pane-grid.cdash-is-tall .cdash-pane-divider::before {
@@ -184,8 +184,8 @@
 .cdash-pane-grid.cdash-is-tall .cdash-pane-divider::after {
   left: 0;
   right: 0;
-  top: -6px;
-  bottom: -6px;
+  top: -7.5px;
+  bottom: -7.5px;
 }
 
 /* ---- Grip ----
@@ -196,11 +196,11 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 8px;
-  height: 36px;
+  width: 10px;
+  height: 43px;
   transform: translate(-50%, -50%);
   border: 1px solid var(--cdash-grip-fg);
-  border-radius: 4px;
+  border-radius: 5px;
   background-color: var(--cdash-grip-bg);
   background-image: radial-gradient(circle, var(--cdash-grip-fg) 1px, transparent 1.5px);
   background-size: 6px 6px;
@@ -209,8 +209,8 @@
 }
 
 .cdash-pane-grid.cdash-is-tall .cdash-pane-divider .cdash-grip {
-  width: 36px;
-  height: 8px;
+  width: 43px;
+  height: 10px;
 }
 
 /* ---- Pane tabs ----
