@@ -476,6 +476,74 @@ with no deploy step. The mounts live in the compose files, outside this repo.
 - **The "Right sidebar" region is never rendered** (`show.phtml` prints only
   `main`); blocks placed there vanish.
 
+## Rebuilding or upgrading an instance: settings outside this repo
+
+The theme depends on settings that live in Omeka's database, its config or the
+web server, not in this repo. **Copying the theme carries none of them.** Go
+through this list after a fresh install, a database restore or re-import, a new
+site, an Omeka or module upgrade, and before 4.2.1 ships to production. Check
+each instance live: site IDs and slugs differ (production's live site is 4 =
+`cdash`; dev's is 4 = `cdash5`) and have swapped before.
+
+**Site settings** (Admin > Sites > *site* > Settings, unless noted):
+
+- **Theme folder `cdash_5.0.0`, and its item-page blocks.** Blocks are stored
+  per *folder* in `theme_settings_<folder>`; a new folder name starts empty
+  (see *Traps*). Blocks go in the `main` region only. The Mapping block key is
+  `mapping` under both Mapping 1.x and 2.x.
+- **Item pool.** After a new site or a re-import, repopulate it: with an
+  empty `item_site`, listings, search, the Places feed and the saved facets
+  are all empty.
+- **Item browse defaults: sort by `cdash:streetSort`, ascending**
+  (`browse_defaults_public_items`). Folder pages and `/item` listings set no
+  sort of their own and use this. Descending (found on dev site 4,
+  2026-12-20) puts each Place after its Documents and lists streets Z→A.
+  Search results send their own ascending sort and are unaffected.
+- **AdvancedSearch resource navigation: off**
+  (`advancedsearch_resource_nav_limit` 0). On by default; doubles the cost of
+  every search page (see *The search page*). Off on stage; **turn it off on
+  production when 4.2.1 ships**; still on for the dev instance.
+
+**Modules:**
+
+- **AdvancedSearch:** a search page with slug `search`, its config imported
+  from `config/advancedsearch/search-config-search.yaml`. `map_display` off.
+  Without that route the theme falls back to core search (no facets, the map
+  does not follow).
+- **Mapping 1.x → 2.3:** database backup first, then upgrade module and theme
+  together, **then run `asset/php/cdash_places_view-mapping2.sql` at once**,
+  or every later `mysqldump` fails (see *Mapping 2.3.0*).
+- **CDASH CSV Import:** check `o:site` in a settings file against the target
+  instance before importing (see *Mapping 2.3.0*): Documents imported with
+  the wrong site IDs are missing from the public site.
+
+**After loading data by SQL, import or GeoSync:**
+
+- **Run GeoSync**, so derived values (street-sort keys with the document type,
+  inherited Neighborhood, Survey Area, Place Type) are filled. Until then
+  Documents can share their Place's sort key and the folder order among them
+  is undefined.
+- **Re-index full-text search** (Admin > Settings, or
+  `geosync-run.php --reindex`). Direct SQL never updates it.
+
+**Omeka config and the server:**
+
+- **`cli.phpcli_path`** in Omeka's `config/local.config.php`, if the PHP that
+  launches GeoSync in the background cannot be found on its own.
+- **GeoSync's `--base-url`** (default `http://localhost`) must reach the site
+  from inside the server, or the saved facets are cleared but not recounted.
+- **`.mjs` served as `text/javascript`**, or the vendored PDF.js viewer fails
+  (phones and tablets, and browsers without a built-in PDF viewer). PDFs must
+  be on the site's own origin.
+- **The saved facets live in the container's `/tmp`**: a restart starts cold,
+  and the first anonymous drawer opening after it pays the full count.
+
+**After an Omeka or module upgrade, check the theme's overrides** against the
+new stock templates: `view/common/linked-resources.phtml` (the stock parts
+are listed in *The browse pane's furniture*), `view/common/mapping-resource-map.phtml`,
+`view/common/resource-page-block-layout/media-embeds.phtml`, the
+`view/search/*.phtml` set, and *The recurring hazard* for anything new.
+
 ## Verifying a change
 
 The map's health is measurable:
