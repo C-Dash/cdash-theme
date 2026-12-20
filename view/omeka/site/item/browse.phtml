@@ -21,6 +21,12 @@ endif;
 // The whole result set, not this page of it. Omeka's ItemController hands the
 // API's total to the paginator, which is what the pagination nav counts too.
 $total = $this->pagination()->getPaginator()->getTotalCount();
+// The pager goes above and below the cards, and only when there is more than
+// one page: for a single page "1-7 of 7" repeats the header's "7 items".
+// .cdash-pager lays it out on one row (_screen.scss) and print hides it.
+$pager = $this->pagination()->getPaginator()->getPageCount() > 1
+    ? '<div class="cdash-pager">' . $this->pagination() . '</div>'
+    : '';
 $countLabel = $total
     ? sprintf($translate($total === 1 ? '%d item' : '%d items'), $total)
     : $translate('No items');
@@ -63,7 +69,6 @@ if ($itemSetShow) {
 
 <!-- Commented for CDASH -->
 <!-- div class="browse-controls" -->
-    <?php //echo $this->pagination(); ?>
     <?php //echo $this->hyperlink($translate('Advanced search'), $this->url('site/resource', ['controller' => 'item', 'action' => 'search'], ['query' => $query], true), ['class' => 'advanced-search']); echo('<br><br>') ; ?>
     <?php //echo $this->browse()->renderSortSelector('items'); ?>
 <!-- /div -->
@@ -89,6 +94,7 @@ if ($itemSetShow) {
 
 
 <?php $this->trigger('view.browse.before'); ?>
+<?php echo $pager; ?>
 <?php
 /**
  * Not <ul class="resource-list">, which is what stock Omeka renders here.
@@ -151,4 +157,4 @@ foreach ($items as $item):
 </div>
 <?php echo ($itemSetShow) ? '</div>' : ''; ?>
 <?php $this->trigger('view.browse.after'); ?>
-<?php echo $this->pagination(); ?>
+<?php echo $pager; ?>

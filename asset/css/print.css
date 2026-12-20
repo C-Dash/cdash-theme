@@ -274,8 +274,7 @@ body {
 }
 
 .advanced-search,
-.cdash-print-body > .pagination,
-.cdash-search-results > .pagination,
+.cdash-pager,
 .search-filters .filter-remove {
   display: none;
 }

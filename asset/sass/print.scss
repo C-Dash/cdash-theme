@@ -329,12 +329,12 @@ body {
     font-style: italic;
 }
 
-// Ways out of a listing mean nothing on paper. The AdvancedSearch page
-// (view/search/search.phtml) adds its pagination, and AdvancedSearch may put
-// a remove button on an /item listing's filter chips.
+// Ways out of a listing mean nothing on paper: the pagers above and below
+// the cards on folders, /item listings and the AdvancedSearch page
+// (.cdash-pager), and the remove buttons AdvancedSearch may put on an /item
+// listing's filter chips.
 .advanced-search,
-.cdash-print-body > .pagination,
-.cdash-search-results > .pagination,
+.cdash-pager,
 .search-filters .filter-remove {
     display: none;
 }

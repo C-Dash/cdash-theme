@@ -177,6 +177,15 @@ echo $partial('common/cdash-page-header', [
 
     <?php $this->trigger('view.browse.before'); ?>
 
+    <?php
+    // Above and below the cards, only when there is more than one page, as on
+    // the theme's own browse page (view/omeka/site/item/browse.phtml).
+    $pager = $total && $this->paginationSearch()->getPaginator()->getPageCount() > 1
+        ? '<div class="cdash-pager">' . $this->paginationSearch() . '</div>'
+        : '';
+    echo $pager;
+    ?>
+
     <?php if ($total): ?>
     <?php foreach (array_keys(array_filter($response->getResourceTotalResults())) as $resourceType): ?>
     <?= $partial('search/results', $variables + ['resourceType' => $resourceType]) ?>
@@ -187,9 +196,7 @@ echo $partial('common/cdash-page-header', [
 
     <?php $this->trigger('view.browse.after'); ?>
 
-    <?php if ($total): ?>
-    <?= $this->paginationSearch() ?>
-    <?php endif; ?>
+    <?= $pager ?>
 
 </div>
 

@@ -371,42 +371,58 @@ header nav > ul > li > ul > li > ul > li a {
     }
 }
 
+/* The pager: Omeka's common/pagination.phtml, used unchanged by folders,
+   /item listings, the AdvancedSearch page (paginationSearch) and a Place's
+   Linked Resources. Its three parts -- the page box ("[2] of 9"), the
+   arrows, and the row count ("26-50 of 214") -- sit on one row, a little
+   over 20px tall, so a pager above the cards costs almost nothing. It wraps
+   only if the pane is too narrow for even that. Listings put one above and
+   one below the cards, in a .cdash-pager wrapper (print hides it). */
+$pager-height: 22px;
+
 nav.pagination {
-    margin-bottom: base.$spacing-l;
-    font-size: base.$base-font-size;
-    line-height: 1.5 * base.$base-line-height;
-}
-
-.pagination input {
-    text-align: center;
-}
-
-.resource-list + .pagination {
-    border-color: transparent;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: base.$spacing-s base.$spacing-m;
+    margin: base.$spacing-m 0;
+    font-size: .875 * base.$base-font-size;
+    line-height: $pager-height;
 }
 
 .pagination form {
-    min-width: 3 * base.$spacing-l;
+    display: flex;
+    align-items: center;
+    gap: base.$spacing-s;
+    margin: 0;
 }
 
-.pagination form,
-.pagination .button,
-.pagination button,
-.pagination .page-count {
-    display: inline-block;
-    vertical-align: top;
-    height: 1.5 * base.$base-line-height;
+.pagination input[type="text"] {
+    width: 3.5em;
+    height: $pager-height;
+    padding: 0 2px;
+    font-size: inherit;
+    line-height: $pager-height - 2px;
+    text-align: center;
+}
+
+.pagination-buttons {
+    display: flex;
+    gap: base.$spacing-s;
 }
 
 .pagination .button {
+    display: block;
+    width: 1.5 * $pager-height;
+    height: $pager-height;
+    padding: 0;
     border: 1px solid var(--cdash-light);
-    background-color: var(--cdash-light);
-    width: 1.5 * base.$spacing-l;
-    text-align: center;
-    padding: base.$spacing-s;
     border-radius: 2px;
+    background-color: var(--cdash-light);
     color: var(--cdash-gray);
-    line-height: base.$base-line-height;
+    font-size: inherit;
+    line-height: $pager-height - 2px;
+    text-align: center;
 
     &:hover {
         background-color: var(--cdash-bold);
@@ -422,13 +438,8 @@ nav.pagination {
     }
 }
 
-.pagination form,
-.pagination .last {
-    margin-right: base.$spacing-s;
-}
-
-.pagination input {
-    width: 2 * base.$spacing-l;
+.pagination .row-count {
+    color: var(--cdash-gray);
 }
 
 .breadcrumbs {

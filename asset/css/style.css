@@ -412,42 +412,56 @@ header nav > ul > li > ul > li > ul > li a {
   padding-top: 3.5px;
 }
 
+/* The pager: Omeka's common/pagination.phtml, used unchanged by folders,
+   /item listings, the AdvancedSearch page (paginationSearch) and a Place's
+   Linked Resources. Its three parts -- the page box ("[2] of 9"), the
+   arrows, and the row count ("26-50 of 214") -- sit on one row, a little
+   over 20px tall, so a pager above the cards costs almost nothing. It wraps
+   only if the pane is too narrow for even that. Listings put one above and
+   one below the cards, in a .cdash-pager wrapper (print hides it). */
 nav.pagination {
-  margin-bottom: 18px;
-  font-size: 15px;
-  line-height: 27px;
-}
-
-.pagination input {
-  text-align: center;
-}
-
-.resource-list + .pagination {
-  border-color: transparent;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4.5px 9px;
+  margin: 9px 0;
+  font-size: 13.125px;
+  line-height: 22px;
 }
 
 .pagination form {
-  min-width: 54px;
+  display: flex;
+  align-items: center;
+  gap: 4.5px;
+  margin: 0;
 }
 
-.pagination form,
-.pagination .button,
-.pagination button,
-.pagination .page-count {
-  display: inline-block;
-  vertical-align: top;
-  height: 27px;
+.pagination input[type=text] {
+  width: 3.5em;
+  height: 22px;
+  padding: 0 2px;
+  font-size: inherit;
+  line-height: 20px;
+  text-align: center;
+}
+
+.pagination-buttons {
+  display: flex;
+  gap: 4.5px;
 }
 
 .pagination .button {
+  display: block;
+  width: 33px;
+  height: 22px;
+  padding: 0;
   border: 1px solid var(--cdash-light);
-  background-color: var(--cdash-light);
-  width: 27px;
-  text-align: center;
-  padding: 4.5px;
   border-radius: 2px;
+  background-color: var(--cdash-light);
   color: var(--cdash-gray);
-  line-height: 18px;
+  font-size: inherit;
+  line-height: 20px;
+  text-align: center;
 }
 .pagination .button:hover {
   background-color: var(--cdash-bold);
@@ -461,13 +475,8 @@ nav.pagination {
   background-color: white;
 }
 
-.pagination form,
-.pagination .last {
-  margin-right: 4.5px;
-}
-
-.pagination input {
-  width: 36px;
+.pagination .row-count {
+  color: var(--cdash-gray);
 }
 
 .breadcrumbs {
