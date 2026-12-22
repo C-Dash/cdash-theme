@@ -273,9 +273,13 @@ A search dims the Places it does not match, until "Show all".
   places" with "Show all"; print hides it.
 - **Persists** in `sessionStorage` (`cdash.mapSearch`); a page without the
   island leaves it alone. Ends with "Show all" or a search narrowing nothing.
-- **Framing.** A *new* search URL with no lit Place in view fits to its Places
-  (`maxZoom: 17`); a shared hash on first load wins. Same search, re-sort or
-  another page never re-frames.
+- **Framing** (2026-12-22). Every *new* search (Apply, the banner box,
+  Back/Forward to another search) fits to all its lit Places, even if some
+  were in view: `fitToPlaces()`, a margin of 10% of the map per side (at
+  least 40 px), plus the search control's height at the top and an open
+  Layers drawer's width on the left, measured from their rectangles;
+  `maxZoom: 17`. A shared hash on first load wins. The same search key (another
+  page, a re-sort, Back from an item) never re-frames.
 - **Ordering trap.** The first `refreshFromBrowsePane()` call sits at the
   *end* of that block: `followSearch()` needs the block's `var`s assigned, and
   hoisting leaves them undefined earlier. Markers arrive asynchronously, so

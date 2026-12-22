@@ -1074,10 +1074,11 @@ function pushMarkers(collection, markerGroup) {
 // reload keeps it (it is in sessionStorage), until the visitor presses "Show
 // all" or runs a search that narrows nothing (the island's browse flag).
 //
-// When a new search arrives and none of its Places is in view, the map fits
-// to them -- the same rule updateFeaturedMarker() uses for a single item: a
-// shared hash on first load wins, and a view that already shows a match is
-// left alone, so the visitor's own extent stays in the URL.
+// When a new search arrives (Apply, the banner box, Back/Forward to another
+// search), the map fits to all its Places with a margin of about a tenth of
+// the map on each side (fitToPlaces()). A shared hash on first load wins; the
+// same search again -- another page, a re-sort, Back from an item -- never
+// moves the map (setSearchFilter() compares keys).
 // ---------------------------------------------------------------------------
 var SEARCH_FILTER_KEY = 'cdash.mapSearch';
 var DIMMED_OPACITY = 0.5;   // the dimmed-cluster opacity in _map-controls.scss matches
@@ -1174,17 +1175,56 @@ function styleMarker(marker, dim) {
   marker.setOpacity(dim ? DIMMED_OPACITY : 1);
 }
 
+// Frame every lit Place, the outermost about a tenth of the map inside each
+// edge, and clear of what floats over the map: the search control (top
+// right) and an open Layers drawer (start edge). Both are measured from their
+// rectangles, so the tall (stacked) layout needs no case of its own.
+var FIT_MARGIN = 0.10;      // of the map's width or height, per side
+var FIT_MARGIN_MIN_PX = 40;
+var FIT_PADDING_MAX = 0.6;  // of the map's size, both sides of an axis together
+
 function fitToPlaces(lit) {
-  var view = map.getBounds();
   var points = [];
-  var inView = false;
   lit.forEach(function (id) {
-    var ll = cdashMarkersById.get(id).getLatLng();
-    points.push(ll);
-    if (view.contains(ll)) inView = true;
+    points.push(cdashMarkersById.get(id).getLatLng());
   });
-  if (inView) return;
-  map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 17 });
+  var size = map.getSize();
+  var mx = Math.max(FIT_MARGIN_MIN_PX, Math.round(size.x * FIT_MARGIN));
+  var my = Math.max(FIT_MARGIN_MIN_PX, Math.round(size.y * FIT_MARGIN));
+  var left = mx, right = mx, top = my, bottom = my;
+
+  var mapRect = mapDiv.getBoundingClientRect();
+  // How far a floating element reaches into the map, from each edge.
+  function overlap(el) {
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.right <= mapRect.left || r.left >= mapRect.right
+        || r.bottom <= mapRect.top || r.top >= mapRect.bottom) return null;
+    return {
+      top: Math.max(0, r.bottom - mapRect.top),
+      left: Math.max(0, r.right - mapRect.left)
+    };
+  }
+  var control = overlap(cdashSearchControl && cdashSearchControl.getContainer());
+  if (control) top += control.top;
+  var layers = document.getElementById('cdash-layers');
+  var drawer = layers && !layers.classList.contains('cdash-pullout-collapsed')
+    && overlap(layers.querySelector('.cdash-pullout-content'));
+  if (drawer) left += drawer.left;
+
+  // A small map keeps room to frame anything.
+  function cap(a, b, total) {
+    var max = total * FIT_PADDING_MAX;
+    var k = a + b > max ? max / (a + b) : 1;
+    return [Math.round(a * k), Math.round(b * k)];
+  }
+  var h = cap(left, right, size.x);
+  var v = cap(top, bottom, size.y);
+  map.fitBounds(L.latLngBounds(points), {
+    paddingTopLeft: [h[0], v[0]],
+    paddingBottomRight: [h[1], v[1]],
+    maxZoom: 17
+  });
 }
 
 var SearchFilterControl = L.Control.extend({
