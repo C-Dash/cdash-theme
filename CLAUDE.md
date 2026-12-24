@@ -751,6 +751,11 @@ Behaviour:
   It is not an Omeka job itself (`perform-job.php` loads only Omeka's and
   modules' classes). Over the web `geosync-run.php` answers 404; by hand:
   `php geosync-run.php --omeka=/var/www/html/omeka-s [--reindex]`.
+- **`_require-admin.php` turns `display_errors` off**: errors in the admin
+  tools go to the server log, never the page.
 - **GeoAudit** resolves the folder template by label, links to admin pages
   relatively, escapes titles, and counts distinct Places for "more than one
-  Place".
+  Place". It reads the database only (12 s on production). **Do not count the
+  stored files in it**: over production's Azure Files (`cifs`) mount even `ls`
+  listed nothing of one ~140,000-file folder in 60 s. The page says to check
+  with Azure Storage Explorer instead.

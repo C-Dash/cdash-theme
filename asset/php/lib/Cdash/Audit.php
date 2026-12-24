@@ -13,13 +13,12 @@ namespace Cdash;
 class Audit
 {
     /**
-     * With $filesPath (Omeka's local file store), also counts the files in
-     * its original/ and derivative directories, for comparison with the
-     * media count: see fileCounts().
+     * The database only. The stored files are not counted: listing them over
+     * production's Azure Files mount takes far too long for a web request.
      *
-     * @return array{counts:array<string,int>, checks:array<int,array>, files?:array<string,?int>}
+     * @return array{counts:array<string,int>, checks:array<int,array>}
      */
-    public static function run(Db $db, Schema $s, ?string $filesPath = null): array
+    public static function run(Db $db, Schema $s): array
     {
         WorkingTables::build($db, $s);
 
@@ -38,45 +37,7 @@ class Audit
             unset($check['sql']);
             $checks[] = $check;
         }
-        $result = ['counts' => $counts, 'checks' => $checks];
-        if ($filesPath !== null) {
-            $result['files'] = self::fileCounts($filesPath);
-        }
-        return $result;
-    }
-
-    /** The file store's directories: the original, then the derivatives. */
-    public const FILE_DIRS = ['original', 'large', 'medium', 'square'];
-
-    /**
-     * Regular files in each of FILE_DIRS under $base, dotfiles excluded.
-     * null for a directory that is missing or unreadable. Iterates rather
-     * than listing: production holds ~200,000 files per directory.
-     *
-     * @return array<string,?int>
-     */
-    public static function fileCounts(string $base): array
-    {
-        $counts = [];
-        foreach (self::FILE_DIRS as $dir) {
-            $path = rtrim($base, '/') . '/' . $dir;
-            if (!is_dir($path) || !is_readable($path)) {
-                $counts[$dir] = null;
-                continue;
-            }
-            try {
-                $n = 0;
-                foreach (new \FilesystemIterator($path, \FilesystemIterator::SKIP_DOTS) as $file) {
-                    if ($file->isFile() && $file->getFilename()[0] !== '.') {
-                        $n++;
-                    }
-                }
-                $counts[$dir] = $n;
-            } catch (\UnexpectedValueException $e) {
-                $counts[$dir] = null;
-            }
-        }
-        return $counts;
+        return ['counts' => $counts, 'checks' => $checks];
     }
 
     /** The checks, in the order they are reported. */

@@ -45,6 +45,13 @@
 
 const CDASH_OMEKA_PATH = '/var/www/html/omeka-s';
 
+// Errors go to the server log only, never into the page. A notice printed while
+// Omeka loads (PHP 8.4 deprecations in modules, on the first request after a
+// restart) would show server paths to anyone, and would send the headers before
+// the 403 below can be set. Must come before bootstrap.php.
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
 require CDASH_OMEKA_PATH . '/bootstrap.php';
 
 // bootstrap.php chdir()s to OMEKA_PATH, so this relative path resolves.
