@@ -1,10 +1,12 @@
 # CDASH 5 — Omeka S theme
 
 Theme for the Cambridge Historical Commission Digital Architectural Survey and
-History. Since 2026-11-05 production (cdash.cambridgema.gov) runs `main` as
-`themes/cdash_5.0.0`, **deployed by hand**: a commit reaches production only
-when it is copied over. The predecessor is tagged **`v4.1.1`** (`fa36a94`,
-with a GitHub release).
+History. Production (cdash.cambridgema.gov) runs Omeka S 4.2.1 and this theme,
+version 5.5.0, as **`themes/cdash5.5`** (confirmed 2026-12-24), **deployed by
+hand**: a commit reaches production only when it is copied over. Its database
+was written back from stage, so its settings should be stage's. The dev
+instances still mount the theme as `cdash_5.0.0`. The 4.1.1-era predecessor is
+tagged **`v4.1.1`** (`fa36a94`, with a GitHub release).
 
 **Work directly on `main`**, one or more commits per task, made and pushed
 only when asked. No branch per task: the dev site shows only what is checked
@@ -12,18 +14,17 @@ out in its folder, so unmerged work on one branch vanished while another was
 checked out and looked like a regression (PRs #3, #4). Use a branch only for
 long or experimental work, and say so first.
 
-**The one long-lived branch is `omeka-4.2.1`** (since 2026-11-11): the Omeka S
-4.2.1 upgrade and Mapping 2.x. It lives in its own worktree,
-`../cdash_5.0.0-omeka421/`, served by its own dev instance, so it never
-displaces `main`. `main` stays what production runs (Omeka 4.1.1). Production
-fixes go on `main` and are merged into `omeka-4.2.1` from time to time; when
-the upgrade ships, `omeka-4.2.1` merges into `main` and the worktree is
-removed (`git worktree remove`).
+**The Omeka S 4.2.1 upgrade is merged into `main`** (2026-12-24), so `main` is
+what production runs. It was developed on the branch `omeka-4.2.1`, in its own
+worktree, `../cdash_5.0.0-omeka421/`, which still exists because the 4.2.1 dev
+instance serves that folder: point the instance at `../cdash_5.0.0/` before
+removing it (`git worktree remove`; copy its git-ignored `notes/` out first).
+Until then keep the two branches level. The last commit for Omeka 4.1.1 and
+Mapping 1.10.0 is `d3db682`.
 
-## Mapping 2.3.0 on this branch (`main` and production run 1.10.0)
+## Mapping 2.3.0 (from 1.10.0)
 
-The two are not interchangeable: a theme file touching Mapping cannot be
-merged across without thought. Pre-upgrade backup and baselines:
+The theme needs Mapping 2.x: under 1.x the map gets no Places. Pre-upgrade backup and baselines:
 `../../docker-persist-421/pre-mapping-2.3/`.
 
 - **Storage.** `mapping_marker` (`lat`, `lng`) is dropped by the upgrade.
@@ -50,7 +51,8 @@ so **every coordinate silently becomes `None`**. It needs
 `o-module-mapping:feature[0]["o-module-mapping:geography-coordinates"]` →
 `[lng, lat]`.
 
-**Production sequencing.** Upgrading the module also breaks the `cdash_4.1.1`
+**Production sequencing** (shipped by 2026-12-24; kept for any other
+instance). Upgrading the module also breaks the `cdash_4.1.1`
 theme still installed there. Ship the theme copy and the module upgrade
 together, **after a database backup** (the upgrade drops `mapping_marker` and
 cannot be undone), **then run `asset/php/cdash_places_view-mapping2.sql` at
@@ -78,9 +80,8 @@ One marker-feed request per session, however many navigations (see
 
 ## The Places feed
 
-`asset/php/places-geojson.php` (replaced `placemarkers.php` on this branch;
-`main` still uses `placemarkers.php`, against `mapping_marker`, and cannot take
-this file until the Mapping upgrade ships). It is also a **public** feed for
+`asset/php/places-geojson.php` (replaced `placemarkers.php`, which read
+`mapping_marker`). It is also a **public** feed for
 GIS tools, so its format is a contract: **add properties, never rename or
 remove them.**
 
@@ -235,8 +236,9 @@ links 404. No "Filter these items" button either.
   the whole search a second time, sort and facets included, to keep 25 IDs in
   the session for previous/next links that CDASH never shows. It also starts a
   PHP session for every anonymous searcher. Off on stage since 2026-12-20;
-  **turn it off on production when 4.2.1 ships**. Still on for all sites on
-  the dev instance.
+  production has stage's
+  database, so should match (not checked). Still on for all sites on the dev
+  instance.
 
 ## The map follows the search
 
@@ -476,7 +478,7 @@ module, and after any Omeka upgrade.
 
 | compose project | config | Omeka | port | serves |
 |---|---|---|---|---|
-| `cdash-dev-docker` | `../cdash-dev-docker/` | 4.1.1, as production | 80 | `../cdash_5.0.0/`, branch `main` |
+| `cdash-dev-docker` | `../cdash-dev-docker/` | 4.1.1, Mapping 1.x: **this theme's map does not work here** since the merge | 80 | `../cdash_5.0.0/`, branch `main` |
 | `cdash-dev-421` | `../cdash-dev-docker_dec_4.2.1/` | 4.2.1 | 8081 (Adminer 8082) | `../cdash_5.0.0-omeka421/`, branch `omeka-4.2.1` |
 
 Separate databases and persist volumes (only `cdash-scans` is shared);
@@ -521,7 +523,7 @@ with no deploy step. The mounts live in the compose files, outside this repo.
 The theme depends on settings that live in Omeka's database, its config or the
 web server, not in this repo. **Copying the theme carries none of them.** Go
 through this list after a fresh install, a database restore or re-import, a new
-site, an Omeka or module upgrade, and before 4.2.1 ships to production. Check
+site, or an Omeka or module upgrade. Check
 each instance live: site IDs and slugs differ (production's live site is 4 =
 `cdash`; dev's is 4 = `cdash5`) and have swapped before.
 
@@ -541,8 +543,9 @@ each instance live: site IDs and slugs differ (production's live site is 4 =
   Search results send their own ascending sort and are unaffected.
 - **AdvancedSearch resource navigation: off**
   (`advancedsearch_resource_nav_limit` 0). On by default; doubles the cost of
-  every search page (see *The search page*). Off on stage; **turn it off on
-  production when 4.2.1 ships**; still on for the dev instance.
+  every search page (see *The search page*). Off on stage;
+  production has stage's database, so should match (not checked); still on for
+  the dev instance.
 
 **Database:**
 
@@ -557,8 +560,8 @@ each instance live: site IDs and slugs differ (production's live site is 4 =
   halved search times: the Harvard / Exterior + Detail View page turn went
   from 12 s to 7 s (database 9.96 s → ~4.3 s); a no-text Exterior View
   results page from 3.1 s to 1.4 s. On stage and the 4.2.1 dev instance
-  since 2026-12-20. **Production gets it when 4.2.1 ships**, not before (by
-  decision: the 4.1.1 production instance stays as it is). Undo:
+  since 2026-12-20. Production has stage's database, so should have it
+  (not checked). Undo:
   `DROP INDEX idx_resource_property ON value;`
 
 **Modules:**
