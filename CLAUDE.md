@@ -478,7 +478,7 @@ module, and after any Omeka upgrade.
 
 | compose project | config | Omeka | port | serves |
 |---|---|---|---|---|
-| `cdash-dev-docker` | `../cdash-dev-docker/` | 4.1.1, Mapping 1.x: **this theme's map does not work here** since the merge | 80 | `../cdash_5.0.0/`, branch `main` |
+| `cdash-dev-docker` | `../cdash-dev-docker/` | 4.1.1, Mapping 1.x: since the merge **`/s/cdash5` answers 500** (`invalid_omeka_version`: `theme.ini` requires ^4.2.1); admin and `/s/cdash` still work | 80 | `../cdash_5.0.0/`, branch `main` |
 | `cdash-dev-421` | `../cdash-dev-docker_dec_4.2.1/` | 4.2.1 | 8081 (Adminer 8082) | `../cdash_5.0.0-omeka421/`, branch `omeka-4.2.1` |
 
 Separate databases and persist volumes (only `cdash-scans` is shared);
